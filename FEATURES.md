@@ -3,8 +3,8 @@
 Progress tracker for the backend and its integration with the frontend.
 Update this file in the same commit as the code that changes a box.
 
-**Legend:** `[x]` done · `[~]` in progress · `[ ]` not started
-**Last updated:** 2026-12-18 (Phase 6 comments complete, backend + frontend)
+**Legend:** `[x]` done · `[~]` in progress · `[ ]` not started · 🔒 needs an account · 🛡 admin only
+**Last updated:** 2026-12-18 (Phases 0–6 complete except items blocked on an email provider, embed progress events, or your Cloudflare account; Phase 7 not started)
 
 ---
 
@@ -86,7 +86,7 @@ called TMDB, minus the key, and gets TMDB's responses unchanged.
 - [x] Unit tests with a mocked TMDB + live integration tests (API and image)
 - [x] **Frontend:** `src/api/axios.js` points to `/api/v1/tmdb`; `api_key` and `VITE_TMDB_*` removed (key no longer in the bundle)
 - [x] **Frontend:** mappers build image URLs with `tmdbImage()` (`src/api/images.js`) → `/api/v1/images/...`
-- [ ] **Frontend:** retire the Cloudflare worker (the app no longer calls it; shut it down and rotate the TMDB key it holds)
+- [ ] **Your action (Cloudflare dashboard):** retire the Cloudflare worker — the app no longer calls it; delete it and rotate the TMDB key it holds. Can't be done from this repo.
 
 ## Phase 2 — Streaming servers
 
@@ -105,7 +105,8 @@ live in MongoDB, so they can be added, disabled or reordered without a code chan
 - [x] `season` + `episode` required for `tv`, rejected for `movie`
 - [x] 60 s in-memory cache of the server list; invalid DB entries skipped with a warning
 - [x] Unit tests (models, routes, seeding) + integration tests against Atlas
-- [ ] Admin endpoints to manage servers (auth is ready: see Phase 3 `AdminOnly`)
+- [x] Admin endpoints: `GET/POST /admin/streaming/servers`, `PATCH/DELETE /admin/streaming/servers/{key}` 🛡 — templates re-validated, duplicate key 409, cache cleared on every write
+- [x] **Frontend:** `/admin` servers table — enable/disable switch and priority per server
 - [x] **Frontend:** `Player` reads servers from `/streaming/servers` and URLs from `/streaming/sources` (`useStreamingSources`); `mockData/playesHelper.js` servers no longer used
 
 ## Phase 3 — Auth & users
@@ -128,14 +129,18 @@ live in MongoDB, so they can be added, disabled or reordered without a code chan
 - [x] Rate limits per IP: register 5/h, login 10/min, refresh 30/min → 429 + `Retry-After`
 - [x] Settings safety checks: JWT secret ≥ 32 chars, no placeholder in production, SameSite=none needs Secure
 - [x] Unit tests (security, rate limiter, auth service) + integration tests for the full HTTP flow
-- [ ] Change password (and revoke other sessions)
-- [ ] "Log out everywhere"
-- [ ] Email verification and password reset (needs an email provider)
-- [ ] Admin endpoints for streaming servers (now unblocked by `AdminOnly`)
+- [x] `POST /auth/password` 🔒 — checks the current password, revokes every refresh token, returns a fresh session for this device (5 per 15 min per user)
+- [x] `POST /auth/logout-all` 🔒 — revokes every refresh token and clears the cookie
+- [x] Session version (`sv` claim on access tokens, `session_version` on the user): password change and log-out-everywhere also kill access tokens already issued, not just refresh tokens
+- [ ] Email verification and password reset — **blocked: needs an email provider** (SMTP / Resend / SES). The account model is ready; add when a provider is chosen.
+- [x] Admin endpoints for streaming servers (see Phase 2)
 - [x] **Frontend:** guest by default: on load call `/auth/refresh` only if this browser has signed in before; a 401 means guest mode (no redirect)
 - [x] **Frontend:** `authSlice`, `/login` + `/register` page, topbar account menu with sign out; access token in memory, auto-refresh on 401
-- [ ] **Frontend:** Profile and Settings pages (`/users/me`, `/users/me/preferences`)
-- [ ] **Frontend:** on sign-up/login, `PATCH /users/me/preferences` with the guest's local settings
+- [x] **Frontend:** `/profile` — avatar, display name + avatar URL editing, username/email, member since, list counts; guests get a sign-in prompt
+- [x] **Frontend:** `/settings` — default server, SUB/DUB, autoplay next, language (guests: saved in this browser; accounts: on the server) + change password and log out everywhere
+- [x] **Frontend:** on sign-up/login, the guest's local settings are `PATCH`ed to `/users/me/preferences` once, then cleared (`usePreferencesSync`)
+- [x] **Frontend:** the player opens on the preferred SUB/DUB tab and lists the default server first (guests too)
+- [x] **Frontend:** account block (Sign in / profile / settings / sign out) in the mobile drawer; Settings + Admin links in the topbar menu
 
 ## Phase 4 — Continue watching
 
@@ -155,7 +160,7 @@ history is merged in when they sign up or log in.
 - [x] Posters stored as TMDB file paths (`/abc.jpg`), never arbitrary URLs
 - [x] Season/episode rule shared with streaming (`common/types.episode_fields_error`)
 - [x] Unit tests (service rules with a fake repo) + integration tests (HTTP flow, user isolation, cap)
-- [ ] Playback position: embeds don't report it yet (fields are ready: `position_seconds`, `duration_seconds`)
+- [ ] Playback position — **blocked: the third-party embeds don't report playback time** to the page. Fields are ready (`position_seconds`, `duration_seconds`) for when a server posts progress events.
 - [x] **Frontend:** guests keep writing to localStorage; signed-in users `PUT` to the API (same 2-minute trigger)
 - [x] **Frontend:** after login/sign-up, `POST /me/history/import` with the local list, then clear it (`useHistorySync`)
 - [x] **Frontend:** Home / Sidebar "Continue watching" read from `GET /me/history` when signed in
@@ -176,7 +181,8 @@ Account only. Guests see the buttons, and pressing one prompts them to sign in.
 - [x] **Frontend:** `/my-list` and `/favourites` pages (filter, load more, remove); "Sign in to save" prompt for guests
 - [x] **Frontend:** My List (+/✓) and Favourite (♥) buttons on the title page, optimistic with rollback
 - [x] **Frontend:** "+" on poster cards adds to My List; guests are sent to sign in and back
-- [ ] Batch status endpoint, so poster cards can show ✓ for titles already saved
+- [x] `POST /me/library/status` 🔒 — status of up to 100 titles in one call, in the order asked
+- [x] **Frontend:** poster cards show ✓ for saved titles and toggle My List; card status calls made at the same moment are batched into one request (100 cards → 1 call)
 
 ## Phase 6 — Comments & community
 
@@ -193,7 +199,11 @@ Everyone can read; only signed-in users can write or like.
 - [x] `POST /comments/{id}/like` / `DELETE /comments/{id}/like` 🔒 — idempotent
 - [x] Optional episode scope (`season`, `episode`)
 - [x] Spoiler flag, length/whitespace validation, link limit (spam guard), per-account rate limits
-- [ ] Profanity filter / reporting and moderation queue
+- [x] Profanity filter: listed words masked on save (`f***`), whole words only (no Scunthorpe problem)
+- [x] `POST /comments/{id}/report` 🔒 — reason (spam, harassment, hate, spoiler, other) + note; once per user; not on your own; 20/h; `reported_by_me` in listings
+- [x] Auto-hide at 5 reports until an admin reviews it
+- [x] `GET /admin/comments/reports` 🛡 (most reported first, with reason counts) and `POST /admin/comments/{id}/dismiss` 🛡; admins delete with `DELETE /comments/{id}`
+- [x] **Frontend:** "Report" with a reason picker on others' comments; `/admin` moderation queue with Keep / Delete
 - [x] Unit + integration tests
 - [x] **Frontend:** comment section on the player (post, reply, @mention, edit, delete, like, spoiler cover, Newest/Top, infinite scroll); guests see a "Sign in to comment" box
 - [x] **Frontend:** community section on Home and title pages reads the recent feed and links to each title
@@ -238,3 +248,4 @@ Everyone can read; only signed-in users can write or like.
 | 2026-12-18 | Frontend integrated: TMDB + images via proxy (key removed from the bundle), streaming from the API, sign in/up/out with silent refresh, synced continue watching with guest import; Vite dev proxy; 25/25 browser e2e checks |
 | 2026-12-18 | Phase 5: My List + Favourites API (idempotent add, status, paging, 1000 cap) and frontend pages/buttons; 170 backend tests, 19/19 library + 25/25 regression browser checks |
 | 2026-12-18 | Phase 6: comments with one-level threads, cursor paging, likes, soft delete, spoilers, community feed; frontend comment and community sections on the API; 194 backend tests, 22/22 comments + 44/44 regression browser checks |
+| 2026-12-18 | Remaining Phase 2–6 items: change password + log out everywhere (session version), admin server CRUD, batch library status, comment reports + profanity mask + moderation queue; frontend Profile, Settings (guest prefs synced on sign-in), Admin page, ✓ on poster cards, mobile sign-in; 213 backend tests, 42/42 account + 66/66 regression browser checks |
