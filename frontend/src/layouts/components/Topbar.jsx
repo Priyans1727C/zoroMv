@@ -7,6 +7,7 @@ import { PosterSkeleton } from "./Skeleton";
 
 import { FILTER_OPTIONS, DEFAULT_FILTERS, countActiveFilters, applyFilter, NOTIFICATION_TYPE_CONFIG, INITIAL_NOTIFICATIONS } from "./topbarHelper";
 import { useSearchHome } from "../../features/home/hooks/useHome";
+import UserMenu from "./UserMenu";
 
 
 
@@ -230,10 +231,7 @@ export default function TopBar() {
 
 
       {/* Profile */}
-      <motion.button whileHover={{ scale: 1.05 }} className="glass-panel hidden h-12 shrink-0 items-center gap-3 rounded-full pl-1 pr-4 sm:flex">
-        <div className="grid h-10 w-10 place-items-center rounded-full bg-gradient-to-br from-primary/60 to-primary/20 text-sm font-bold text-primary-foreground">AX</div>
-        <span className="text-sm font-medium">Alex</span>
-      </motion.button>
+      <UserMenu />
 
     </motion.div>
   );

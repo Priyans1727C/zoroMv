@@ -11,11 +11,7 @@ import {
     EASE,
 } from "../components/PlayerSections";
 
-import {
-    SERVERS,
-    buildSource,
-    getServer,
-} from "../../../mockData/playesHelper";
+import { useStreamingSources } from "../hooks/useStreaming";
 
 import {
     useFetchById,
@@ -35,7 +31,8 @@ export default function Player() {
     const [playingEpisode, setPlayingEpisode] = useState(1);
     const [listSeason, setListSeason] = useState(1);
     
-    const [server, setServer] = useState(SERVERS[0].name);
+    // Server key chosen by the user; null = the first one the backend lists.
+    const [server, setServer] = useState(null);
 
     const { data: mediaDetails, isSuccess: isDetailsSuccess } = useFetchById(mediaType, streamId);
     
@@ -46,20 +43,34 @@ export default function Player() {
     const timerRef = useRef(null);
     const hasSavedRef = useRef(false);
 
-    const active = useMemo(() => getServer(server), [server]);
-    const { save } = useContinueWatching();
+    const { save, getById } = useContinueWatching();
 
-    // 3. The video source relies entirely on the playing state
-    const src = useMemo(
-        () =>
-            buildSource(server, {
-                id: streamId,
-                mediaType,
-                season: playingSeason,
-                episode: playingEpisode,
-            }),
-        [server, streamId, mediaType, playingSeason, playingEpisode]
+    // 3. Playback URLs come from the backend for what is playing
+    const { servers, error: sourcesError } = useStreamingSources({
+        mediaType,
+        id: streamId,
+        season: playingSeason,
+        episode: playingEpisode,
+    });
+    const active = useMemo(
+        () => servers.find((s) => s.key === server) ?? servers[0] ?? null,
+        [servers, server]
     );
+    const src = active?.url ?? "";
+
+    // Resume a series at the episode last watched, once per title, unless the
+    // user already picked an episode. (State adjusted during render, not in an effect.)
+    const [resumedFor, setResumedFor] = useState(null);
+    const lastWatched = isSeries ? getById(streamId, mediaType) : null;
+    if (lastWatched && resumedFor !== streamId) {
+        setResumedFor(streamId);
+        if (lastWatched.season && lastWatched.episode) {
+            setPlayingSeason(lastWatched.season);
+            setPlayingEpisode(lastWatched.episode);
+            setListSeason(lastWatched.season);
+        }
+        if (lastWatched.server) setServer(lastWatched.server);
+    }
 
     const contextLabel = isSeries ? `S${playingSeason} · E${playingEpisode}` : "Movie";
 
@@ -71,6 +82,7 @@ export default function Player() {
 
     const handlePlay = useCallback((seasonNumber, episodeNumber) => {
         // When a user actually clicks an episode, update both the player and the list
+        setResumedFor(streamId);
         setPlayingSeason(seasonNumber);
         setPlayingEpisode(episodeNumber);
         setListSeason(seasonNumber);
@@ -81,7 +93,7 @@ export default function Player() {
                 block: "start",
             });
         }
-    }, []);
+    }, [streamId]);
 
     const seriesData = useMemo(
         () => ({
@@ -115,6 +127,8 @@ export default function Player() {
                 id: mediaDetails.id,
                 title: mediaDetails.title || mediaDetails.name,
                 posterUrl: mediaDetails.posterUrl,
+                posterPath: mediaDetails.posterPath,
+                server: active?.key,
                 mediaType,
                 year: mediaDetails.year,
                 genres: mediaDetails.genres ?? [],
@@ -149,10 +163,15 @@ export default function Player() {
                             ref={playerRef}
                             className="scroll-mt-4 lg:flex-1 lg:min-h-0"
                         >
+                            {sourcesError && (
+                                <p className="mb-2 rounded-xl bg-red-500/10 px-3 py-2 text-xs text-red-300">
+                                    Couldn't load streaming servers. Check that the backend is running.
+                                </p>
+                            )}
                             <VideoFrame
                                 src={src}
-                                serverName={active.name}
-                                latency={active.ms}
+                                serverName={active?.name ?? "Loading"}
+                                latency={active?.ms}
                                 mediaType={mediaType}
                                 contextLabel={contextLabel}
                                 fill
@@ -161,8 +180,8 @@ export default function Player() {
 
                         <div className="lg:shrink-0">
                             <ServerSelector
-                                servers={SERVERS}
-                                value={server}
+                                servers={servers}
+                                value={active?.key ?? null}
                                 onChange={setServer}
                             />
                         </div>
@@ -194,8 +213,10 @@ export default function Player() {
 
             <div className="mx-auto w-full max-w-[1440px] px-3 pb-12 pt-2 sm:px-5 lg:px-6 lg:pt-6">
                 <CommentsSection
-                    key={streamId}
-                    seed={undefined}
+                    key={`${mediaType}-${streamId}`}
+                    mediaType={mediaType}
+                    tmdbId={streamId}
+                    title={mediaDetails?.title}
                 />
             </div>
         </div>

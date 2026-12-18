@@ -1,6 +1,10 @@
 import { use, useState } from "react";
 import { motion } from "framer-motion";
-import { Film, Star, Play, Plus,Eye } from "lucide-react";
+import { Film, Star, Play, Plus, Check, Loader2, Eye } from "lucide-react";
+import { useMutation } from "@tanstack/react-query";
+import useAuth from "../../auth/hooks/useAuth";
+import { addToLibrary } from "../../library/api/libraryService";
+import { useRequireSignIn } from "../../library/hooks/useLibrary";
 import { useNavigate,Link} from "react-router";
 import { LazyImage } from "./LazyLoading";
 
@@ -161,9 +165,7 @@ export function PosterCard({ item, index = 0 }) {
           </button>
           </Link>
 
-          <button className="grid h-8 w-8 place-items-center rounded-full bg-white/10 text-white backdrop-blur-md transition-colors hover:bg-white/20">
-            <Plus className="h-4 w-4" />
-          </button>
+          <QuickAddButton item={item} />
         </div>
       </div>
 
@@ -359,5 +361,33 @@ export function NumberedCard({ item, index = 0 }) {
         )}
       </div> */}
     </motion.div>
+  );
+}
+
+
+/* ─── "+" on poster cards: add to My List (guests are sent to sign in) ─── */
+function QuickAddButton({ item }) {
+  const { isAuthenticated } = useAuth();
+  const requireSignIn = useRequireSignIn();
+  const add = useMutation({ mutationFn: () => addToLibrary("watchlist", item.type, item) });
+  const canSave = item.type === "movie" || item.type === "tv";
+
+  return (
+    <button
+      onClick={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!isAuthenticated) return requireSignIn();
+        if (canSave && !add.isSuccess) add.mutate();
+      }}
+      disabled={add.isPending || !canSave}
+      aria-label={add.isSuccess ? "Added to My List" : "Add to My List"}
+      title={add.isError ? "Couldn't save. Try again." : add.isSuccess ? "In My List" : "Add to My List"}
+      className={`grid h-8 w-8 place-items-center rounded-full backdrop-blur-md transition-colors ${
+        add.isSuccess ? "bg-primary text-primary-foreground" : add.isError ? "bg-red-500/70 text-white" : "bg-white/10 text-white hover:bg-white/20"
+      }`}
+    >
+      {add.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : add.isSuccess ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+    </button>
   );
 }
