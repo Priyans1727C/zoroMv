@@ -7,7 +7,7 @@ from pydantic import ConfigDict, Field
 
 from app.common.schemas import APIModel
 from app.common.types import MediaType
-from app.modules.history.models import Genre, PosterPath, Title
+from app.modules.history.models import Genre, PosterPath, Title, TmdbId
 from app.modules.library.models import LibraryList
 
 
@@ -40,3 +40,19 @@ class LibraryStatusOut(APIModel):
 
     watchlist: bool
     favourites: bool
+
+
+class TitleRef(APIModel):
+    media_type: MediaType
+    tmdb_id: TmdbId
+
+
+class LibraryStatusBatchIn(APIModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: Annotated[list[TitleRef], Field(min_length=1, max_length=100)]
+
+
+class LibraryStatusItem(LibraryStatusOut):
+    media_type: MediaType
+    tmdb_id: int

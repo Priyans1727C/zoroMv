@@ -45,3 +45,5 @@ class User(BaseModel):
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
     last_login_at: datetime | None = None
+    # Bumped to sign out every device at once (see core.security.AccessTokenClaims).
+    session_version: int = 0

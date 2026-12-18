@@ -9,10 +9,10 @@ from pymongo.errors import DuplicateKeyError
 
 from app.common.utils import utcnow
 from app.core.config import Settings
-from app.core.exceptions import ConflictError, ForbiddenError, UnauthorizedError
+from app.core.exceptions import BadRequestError, ConflictError, ForbiddenError, UnauthorizedError
 from app.core.security import decode_access_token, hash_token
 from app.modules.auth import service as service_module
-from app.modules.auth.schemas import LoginIn, RegisterIn
+from app.modules.auth.schemas import ChangePasswordIn, LoginIn, RegisterIn
 from app.modules.auth.service import AuthService, ClientInfo
 from app.modules.users.models import User
 
@@ -43,6 +43,12 @@ class FakeUsers:
     async def record_login(self, user_id: ObjectId, *, new_password_hash: str | None) -> None:
         self.docs[user_id]["last_login_at"] = utcnow()
 
+    async def bump_session_version(self, user_id: ObjectId, fields: dict | None = None) -> User:
+        doc = self.docs[user_id]
+        doc.update(fields or {})
+        doc["session_version"] = doc.get("session_version", 0) + 1
+        return User.model_validate(doc)
+
 
 class FakeTokens:
     def __init__(self) -> None:
@@ -66,6 +72,14 @@ class FakeTokens:
         count = 0
         for doc in self.docs.values():
             if doc["family_id"] == family_id and doc["revoked_at"] is None:
+                doc["revoked_at"] = utcnow()
+                count += 1
+        return count
+
+    async def revoke_all_for_user(self, user_id: ObjectId) -> int:
+        count = 0
+        for doc in self.docs.values():
+            if doc["user_id"] == user_id and doc["revoked_at"] is None:
                 doc["revoked_at"] = utcnow()
                 count += 1
         return count
@@ -248,3 +262,61 @@ async def test_logout_ends_the_session_without_a_reuse_alarm(
 @pytest.mark.parametrize("token", [None, "unknown"])
 async def test_logout_is_idempotent(service: AuthService, token: str | None) -> None:
     await service.logout(token)
+
+
+# ------------------------------------------------------------ account security
+
+
+async def _two_devices(service: AuthService):
+    first = await service.register(
+        RegisterIn(email="sam@example.com", username="sam", password=PASSWORD), CLIENT
+    )
+    second = await service.login(LoginIn(email="sam@example.com", password=PASSWORD), CLIENT)
+    return first, second
+
+
+async def test_change_password_signs_out_other_devices(
+    service: AuthService, tokens: FakeTokens, settings: Settings
+) -> None:
+    first, _second = await _two_devices(service)
+    assert len(tokens.active()) == 2
+
+    session = await service.change_password(
+        first.user,
+        ChangePasswordIn(current_password=PASSWORD, new_password="brand-new-password"),
+        CLIENT,
+    )
+
+    assert len(tokens.active()) == 1  # only the fresh session for this device
+    assert session.user.session_version == 1
+    assert decode_access_token(session.access_token, settings).session_version == 1
+    with pytest.raises(UnauthorizedError):
+        await service.refresh(first.refresh_token, CLIENT)
+    with pytest.raises(UnauthorizedError):
+        await service.login(LoginIn(email="sam@example.com", password=PASSWORD), CLIENT)
+    await service.login(LoginIn(email="sam@example.com", password="brand-new-password"), CLIENT)
+
+
+async def test_change_password_checks_current_and_difference(service: AuthService) -> None:
+    first, _ = await _two_devices(service)
+    with pytest.raises(BadRequestError) as wrong:
+        await service.change_password(
+            first.user,
+            ChangePasswordIn(current_password="nope", new_password="brand-new-password"),
+            CLIENT,
+        )
+    assert wrong.value.details == {"field": "current_password"}
+    with pytest.raises(BadRequestError):
+        await service.change_password(
+            first.user, ChangePasswordIn(current_password=PASSWORD, new_password=PASSWORD), CLIENT
+        )
+
+
+async def test_logout_everywhere_revokes_all(service: AuthService, tokens: FakeTokens) -> None:
+    first, second = await _two_devices(service)
+    await service.logout_everywhere(first.user)
+
+    assert tokens.active() == []
+    for session in (first, second):
+        with pytest.raises(UnauthorizedError):
+            await service.refresh(session.refresh_token, CLIENT)
