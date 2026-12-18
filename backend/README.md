@@ -122,19 +122,20 @@ Modules without their own data skip `repository.py` and `models.py`. `catalog` a
 ## Access model: guest-first
 
 Watching never requires an account. Accounts only store a user's own data
-(history, favourites, comments, preferences). Every route is one of two kinds:
+(history, favourites, comments, preferences). Every route is one of three kinds:
 
 | Kind | Dependency | Guest | Examples |
 |------|-----------|-------|----------|
 | Guest route | none, or `OptionalUserDep` | ✅ allowed. `OptionalUserDep` gives `None` | `/tmdb/*`, `/images/*`, `/streaming/*`, `/auth/*`, `GET /comments*` |
-| Account route 🔒 | `CurrentUserDep` | ❌ `401 unauthorized` | `/users/me*`, `/me/history*`, `/me/library*`, writing/liking comments |
+| Account route 🔒 | `CurrentUserDep` | ❌ `401 unauthorized` | `/users/me*`, `/me/history*`, `/me/library*`, writing/liking/reporting comments, `/auth/password`, `/auth/logout-all` |
+| Admin route 🛡 | `AdminOnly` / `require_admin` | ❌ `401` (guest) / `403` (user) | `/admin/*` |
 
 - `OptionalUserDep` personalises guest routes for signed-in users. Example: `/streaming/*` lists the
   user's `default_server` first. A token that is present but invalid or expired is a **401**, not a
   quiet fall-back to guest, so the frontend knows to refresh it.
-- [`tests/unit/test_access_policy.py`](tests/unit/test_access_policy.py) lists every route as guest
-  or account. It fails when a new route isn't listed, when a guest route depends on
-  `get_current_user`, or when an account route doesn't. **Adding a route means adding it there.**
+- [`tests/unit/test_access_policy.py`](tests/unit/test_access_policy.py) lists every route as guest,
+  account or admin. It fails when a new route isn't listed, when a guest route depends on
+  `get_current_user`, when an account route doesn't, or when an admin route doesn't depend on `require_admin`. **Adding a route means adding it there.**
 - Guest data stays in the browser (localStorage). After sign-up or login the frontend imports it
   (preferences through `PATCH /users/me/preferences`, history through `POST /me/history/import`).
 
@@ -142,18 +143,19 @@ Watching never requires an account. Accounts only store a user's own data
 
 ## API overview (v1)
 
-Base path: `/api/v1`. 🔒 = account route (requires `Authorization: Bearer <access_token>`). Everything else works for guests.
+Base path: `/api/v1`. 🔒 = account route (requires `Authorization: Bearer <access_token>`). 🛡 = admin only. Everything else works for guests.
 
 | Area | Method & path |
 |------|---------------|
 | Health | `GET /health` · `GET /health/ready` |
-| Auth | `POST /auth/register` · `POST /auth/login` · `POST /auth/refresh` · `POST /auth/logout` (see below) |
+| Auth | `POST /auth/register` · `POST /auth/login` · `POST /auth/refresh` · `POST /auth/logout` · 🔒 `POST /auth/password` · 🔒 `POST /auth/logout-all` (see below) |
 | Users 🔒 | `GET/PATCH /users/me` · `GET/PATCH /users/me/preferences` (see below) |
 | TMDB proxy | `GET /tmdb/{endpoint}` · `GET /images/{size}/{file}` (see below) |
 | Streaming | `GET /streaming/servers` · `GET /streaming/sources/{media_type}/{tmdb_id}` (see below) |
 | History 🔒 | `GET /me/history` · `PUT/DELETE /me/history/{media_type}/{tmdb_id}` · `DELETE /me/history` · `POST /me/history/import` (see below) |
-| Library 🔒 | `GET /me/library/{list}` · `PUT/DELETE /me/library/{list}/{media_type}/{tmdb_id}` · `GET /me/library/status/{media_type}/{tmdb_id}` (see below) |
-| Comments | `GET /comments` · `GET /comments/recent` · `GET /comments/{id}/replies` (guests) · 🔒 `POST /comments` · 🔒 `PATCH/DELETE /comments/{id}` · 🔒 `POST/DELETE /comments/{id}/like` (see below) |
+| Library 🔒 | `GET /me/library/{list}` · `PUT/DELETE /me/library/{list}/{media_type}/{tmdb_id}` · `GET /me/library/status/{media_type}/{tmdb_id}` · `POST /me/library/status` (see below) |
+| Comments | `GET /comments` · `GET /comments/recent` · `GET /comments/{id}/replies` (guests) · 🔒 `POST /comments` · 🔒 `PATCH/DELETE /comments/{id}` · 🔒 `POST/DELETE /comments/{id}/like` · 🔒 `POST /comments/{id}/report` (see below) |
+| Admin 🛡 | `GET/POST /admin/streaming/servers` · `PATCH/DELETE /admin/streaming/servers/{key}` · `GET /admin/comments/reports` · `POST /admin/comments/{id}/dismiss` (see below) |
 
 `media_type` is `movie` or `tv`. The full contract is in Swagger at `/docs`.
 
@@ -201,12 +203,22 @@ GET /api/v1/streaming/sources/movie/550?server=vidfast            (one server)
 - Open to guests. If the request carries a valid access token and the user has set
   `preferences.default_server`, that server comes first in both endpoints (unless it's disabled).
 
-**Managing servers** (until there are admin endpoints in a later phase):
+**Managing servers.** Admins use `/admin/streaming/servers` (or the frontend's `/admin` page):
+
+```
+GET    /api/v1/admin/streaming/servers           all servers, disabled too, with templates
+POST   /api/v1/admin/streaming/servers           {"key","name","category","movie_url_template","tv_url_template","enabled","priority"} -> 201 (409 if the key exists)
+PATCH  /api/v1/admin/streaming/servers/{key}     only the fields sent change; the result is re-validated (bad template -> 400)
+DELETE /api/v1/admin/streaming/servers/{key}     204 (404 if absent)
+```
+
+Every write clears the 60 s server cache, so viewers see the change on their next request.
+The same tasks by hand, without the API:
 
 | Task | How |
 |------|-----|
-| Hide a server | Set `enabled: false` on its document. Don't delete it: deleted defaults come back with the sync script. |
-| Reorder | Change `priority` (lower shows first). |
+| Hide a server | `PATCH {"enabled": false}`, or set it on the document. Prefer this to deleting: deleted defaults come back with the sync script. |
+| Reorder | `PATCH {"priority": n}` (lower shows first). |
 | Add a server | Add it to `DEFAULT_SERVERS` in `providers.py` and run `python -m scripts.sync_streaming_servers`, or insert a document by hand. |
 | Reset to code defaults | `python -m scripts.sync_streaming_servers --overwrite` |
 
@@ -231,6 +243,8 @@ POST /auth/register  {"email","username","password","display_name"?}   -> 201 To
 POST /auth/login     {"email","password"}                              -> 200 TokenOut + cookie
 POST /auth/refresh   (cookie)                                          -> 200 TokenOut + new cookie
 POST /auth/logout    (cookie)                                          -> 204, cookie cleared
+POST /auth/password  🔒 {"current_password","new_password"}           -> 200 TokenOut + new cookie
+POST /auth/logout-all 🔒                                               -> 204, cookie cleared
 
 TokenOut = {"access_token": "...", "token_type": "bearer", "expires_in": 900, "user": {...}}
 ```
@@ -252,7 +266,15 @@ TokenOut = {"access_token": "...", "token_type": "bearer", "expires_in": 900, "u
 - Usernames: 3–30 of `a-z 0-9 _`, stored lowercase. Emails are stored lowercase. Passwords: 8–128 characters.
 - Rate limits per client IP: register 5/hour, login 10/minute, refresh 30/minute. Over the limit you get
   `429 rate_limited` with `Retry-After`.
-- Admins: set `role: "admin"` on the user document. Guard routes with `dependencies=[AdminOnly]`.
+- **Change password** checks the current one (wrong → `400` with `details.field = "current_password"`;
+  same as before → `400`), then signs out **every** device and returns a fresh session for this one.
+  Limited to 5 per 15 minutes per account.
+- **Log out everywhere** revokes every refresh token of the account, this device included.
+- **Session version.** Each user has `session_version`; access tokens carry it as the `sv` claim.
+  Both actions above increase it, so access tokens already handed out stop working at once
+  (`401 "Session ended, please sign in again"`) instead of living out their 15 minutes.
+- Admins: set `role: "admin"` on the user document (the user signs in again to get it in their token).
+  Guard routes with `dependencies=[AdminOnly]`.
 
 ```python
 from app.modules.auth.dependencies import AdminOnly, CurrentUserDep, OptionalUserDep
@@ -317,6 +339,8 @@ GET    /api/v1/me/library/watchlist?page=1&limit=20&media_type=movie
   -> {"items": [...], "page": 1, "limit": 20, "total": 1, "total_pages": 1}   newest first
 
 GET    /api/v1/me/library/status/movie/550   -> {"watchlist": true, "favourites": false}
+POST   /api/v1/me/library/status   {"items": [{"media_type": "movie", "tmdb_id": 550}, ...]}   (1–100)
+  -> [{"media_type": "movie", "tmdb_id": 550, "watchlist": true, "favourites": false}, ...]   same order, duplicates once
 DELETE /api/v1/me/library/favourites/tv/94605   (204, even if absent)
 ```
 
@@ -325,6 +349,8 @@ DELETE /api/v1/me/library/favourites/tv/94605   (204, even if absent)
   Same rules as history: `poster_path` is a TMDB file path, never a URL.
 - Each list holds up to 1000 titles; adding a new one to a full list is `409 conflict`.
 - `media_type` filter is optional; pages use the shared `page`/`limit` parameters (limit ≤ 100).
+- The batch status call is for grids of poster cards: the frontend collects the cards rendered in the
+  same ~10 ms and asks once (`loadLibraryStatus` in `libraryService.js`).
 
 ### Comments
 
@@ -347,6 +373,7 @@ POST /api/v1/comments
 PATCH  /api/v1/comments/{id}  {"text": "...", "spoiler": true}   author only
 DELETE /api/v1/comments/{id}                                     author or admin (204)
 POST   /api/v1/comments/{id}/like  ·  DELETE /api/v1/comments/{id}/like  -> {"liked", "like_count"}
+POST   /api/v1/comments/{id}/report  {"reason": "spam|harassment|hate|spoiler|other", "note"?}  -> {"reported": true}
 ```
 
 Each comment carries `author` (`id`, `username`, `display_name`, `avatar_url`), `like_count`,
@@ -359,8 +386,18 @@ Each comment carries `author` (`id`, `username`, `display_name`, `avatar_url`), 
   text, no author) so the thread survives; otherwise it disappears. Deleting twice is fine.
 - **Likes** are idempotent (unique `(comment_id, user_id)`); you can't like a deleted comment (`404`).
 - **Text rules:** 1–2000 characters after trimming; control characters removed, 3+ blank lines
-  collapsed; at most 3 links (spam guard). Profanity filtering isn't done yet.
-- **Rate limits** are per account: 10 posts/min, 120 likes/min (`429` + `Retry-After`).
+  collapsed; at most 3 links (spam guard).
+- **Profanity** is masked when saved (`fuck` → `f***`), keeping the first letter. Whole words and
+  their endings only, so "Scunthorpe" or "class" are untouched. The list is `BLOCKED_WORDS` in
+  `comments/moderation.py`.
+- **Rate limits** are per account: 10 posts/min, 120 likes/min, 20 reports/hour (`429` + `Retry-After`).
+- **Reports.** One per user per comment (again is a no-op); you can't report your own (`400`).
+  Listings return `reported_by_me`. At **5 reports** a comment is hidden from everyone until an admin
+  looks at it.
+- **Moderation (🛡):** `GET /admin/comments/reports?limit=` lists reported comments, most reported
+  first, with `report_count`, `hidden`, `reasons` (`{"spam": 3}`) and `author_id`.
+  `POST /admin/comments/{id}/dismiss` keeps the comment (clears reports, unhides it);
+  `DELETE /comments/{id}` removes it.
 - **Community feed:** top-level, non-spoiler, not deleted. `top` ranks the last 30 days by likes.
 
 ### Users
@@ -376,14 +413,14 @@ Each comment carries `author` (`id`, `username`, `display_name`, `avatar_url`), 
 
 | Collection | Key fields | Indexes |
 |------------|-----------|---------|
-| `users` | email, username, display_name, password_hash, role, is_active, avatar_url, preferences, last_login_at | unique `email`, unique `username` |
+| `users` | email, username, display_name, password_hash, role, is_active, avatar_url, preferences, session_version, last_login_at | unique `email`, unique `username` |
 | `streaming_servers` | key, name, category, movie_url_template, tv_url_template, enabled, priority, latency_ms | unique `key`, `(enabled, priority)` |
 | `refresh_tokens` | user_id, family_id, token_hash, expires_at, revoked_at, replaced_by, user_agent, ip | unique `token_hash`, `family_id`, `user_id`, TTL on `expires_at` |
 | `watch_history` | user_id, media_type, tmdb_id, title, poster_path, year, genres, season, episode, server, position_seconds, duration_seconds, last_watched_at | unique `(user_id, media_type, tmdb_id)`, `(user_id, last_watched_at desc)` |
 | `library_items` | user_id, list (`watchlist`/`favourites`), media_type, tmdb_id, title, poster_path, year, genres, rating, added_at, updated_at | unique `(user_id, list, media_type, tmdb_id)`, `(user_id, list, added_at desc)`, `(user_id, media_type, tmdb_id)` |
-| `comments` | media_type, tmdb_id, season, episode, parent_id, user_id, title, text, spoiler, like_count, reply_count, created_at, edited_at, deleted_at | `title_newest`, `title_top` (per title/episode/parent), `(parent_id, created_at)` for replies and feed, `user_id` |
+| `comments` | media_type, tmdb_id, season, episode, parent_id, user_id, title, text, spoiler, like_count, reply_count, report_count, hidden, created_at, edited_at, deleted_at | `title_newest`, `title_top` (per title/episode/parent), `(parent_id, created_at)` for replies and feed, `user_id`, `report_count desc` (moderation queue) |
 | `comment_likes` | comment_id, user_id, created_at | unique `(comment_id, user_id)`, `(user_id, comment_id)` |
-| `comment_likes` | comment_id, user_id | unique `(comment_id, user_id)` |
+| `comment_reports` | comment_id, user_id, reason, note, created_at | unique `(comment_id, user_id)`, `(user_id, created_at)` |
 
 ---
 
@@ -427,19 +464,20 @@ ruff check . && ruff format --check .
 | `unit/test_common.py` | `PyObjectId`, pagination, `slugify` |
 | `unit/test_tmdb_client.py` | key injection, caching, retries (API + images), coalescing, 401 handling |
 | `unit/test_catalog_routes.py` | proxy passthrough, allowlist, validation, image streaming |
-| `unit/test_security.py` | password hashing, JWT validation (expired, tampered, alg=none, wrong type), config safety checks |
+| `unit/test_security.py` | password hashing, JWT validation (expired, tampered, alg=none, wrong type), `sv` session-version claim, config safety checks |
 | `unit/test_rate_limit.py` | limits, separate keys, window reset, `Retry-After` |
-| `unit/test_auth_service.py` | register/login rules, rotation, reuse detection, grace window, logout, disabled users |
+| `unit/test_auth_service.py` | register/login rules, rotation, reuse detection, grace window, logout, disabled users, change password, log out everywhere |
 | `unit/test_streaming_models.py` | template validation, URL building, default servers |
 | `unit/test_streaming_routes.py` | server list, sources, param rules, caching, seeding, guest vs preferred server |
-| `unit/test_comments.py` | text cleaning, episode scope, cursors, reply flattening, author/admin rules, soft delete, idempotent likes |
-| `unit/test_library_service.py` | idempotent add, status per list, isolation, paging/filter, full-list 409, snapshot validation |
+| `unit/test_comments.py` | text cleaning, episode scope, cursors, reply flattening, author/admin rules, soft delete, idempotent likes, profanity mask, reports + auto-hide, admin queue/dismiss |
+| `unit/test_library_service.py` | idempotent add, status per list (single + batch), isolation, paging/filter, full-list 409, snapshot validation |
 | `unit/test_history_service.py` | record/update/cap, isolation, import merge (newest wins, duplicates, invalid items, timestamps) |
-| `unit/test_access_policy.py` | every route classified guest/account; watching never needs an account |
+| `unit/test_access_policy.py` | every route classified guest/account/admin; watching never needs an account; admin routes need the admin role |
 | `integration/test_startup.py` | app boots, Mongo ready, indexes created, servers seeded |
 | `integration/test_auth_flow.py` | register → login → /users/me → preferences; refresh rotation, reuse, logout; 429 |
 | `integration/test_comments_flow.py` | guest read / 401 write, paging, likes + top sort, threads, edit/delete rules, feed, episode scope |
 | `integration/test_library_flow.py` | guest 401, add → list → status → remove, user isolation, unknown list / bad snapshot |
+| `integration/test_account_admin_flow.py` | change password and log out everywhere kill old access + refresh tokens; report → auto-hide → admin queue → dismiss; admin server CRUD + 403 for users; batch library status |
 | `integration/test_history_flow.py` | guest 401, record → list → import → delete → clear, user isolation, 50 cap |
 | `integration/test_tmdb_live.py` | real TMDB data and a real poster through the proxy |
 

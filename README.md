@@ -25,7 +25,11 @@ history and settings move into the new account.
 - Player with embed servers from the API, season/episode switching and resume where you left off
 - Search and category browsing
 - Continue watching: in the browser for guests, synced to the account when signed in
-- Optional sign in / create account (guests can watch everything)
+- Optional sign in / create account (guests can watch everything), also from the mobile menu
+- My List / Favourites pages; poster cards show ✓ for saved titles
+- Comments with replies, likes, spoilers and reporting; a community feed
+- Profile page and Settings (default server, SUB/DUB, autoplay, language; change password, log out everywhere)
+- Admin page for admins: reported-comment queue and streaming-server switches
 
 **Backend**
 - ✅ Foundation: app factory, MongoDB Atlas, health checks, logging, error format, tests
@@ -37,6 +41,14 @@ history and settings move into the new account.
 - ✅ Continue watching synced across devices (guest history imported on sign-in)
 - ✅ My List and Favourites (sign-in prompt for guests)
 - ✅ Comments with replies, likes, spoilers and a community feed (guests read, accounts write)
+- ✅ Moderation: profanity masking, reports with auto-hide, admin review queue
+- ✅ Account security: change password and log out everywhere end every other session at once
+- ✅ Admin API for streaming servers (add, edit, disable, reorder)
+
+**Needs something outside this repo**
+- Email verification / password reset: needs an email provider
+- Resume at the exact minute: the embed servers don't report playback time
+- Retire the old Cloudflare worker and rotate its TMDB key (your Cloudflare dashboard)
 
 **Planned**
 - Anime streaming
@@ -95,9 +107,13 @@ If the frontend and API are on different sites, the refresh cookie needs
 src/api/client.js     backend client: in-memory access token, one shared refresh, retry on 401
 src/api/axios.js      TMDB proxy client (/api/v1/tmdb)
 src/api/images.js     tmdbImage(path, size) -> /api/v1/images/...
-features/auth/        authSlice, login/register page, authService, useAuth
+features/auth/        authSlice, login/register page, authService (incl. change password, log out everywhere), useAuth, useSignOut
+features/account/     Profile + Settings pages, usePreferences (guest localStorage / account API, synced on sign-in)
+features/admin/       /admin page: moderation queue, streaming servers
+features/library/     My List / Favourites, batched status for poster cards
+features/comments/    comment API + hooks (post, edit, like, report)
 features/shared/api/  streamingService, historyService
-features/shared/hooks usePlayer (continue watching), useHistorySync, useStreaming
+features/shared/hooks usePlayer (continue watching), useHistorySync, useStreaming (default server + SUB/DUB first)
 ```
 
 ### Backend
@@ -110,6 +126,9 @@ cp .env.example .env    # add TMDB_API_KEY, MONGODB_URI, JWT_SECRET_KEY
 python -m scripts.check_connections   # verify MongoDB + TMDB
 uvicorn app.main:app --reload         # http://localhost:8000/docs
 ```
+
+To make someone an admin, set `role: "admin"` on their document in the `users` collection; they
+get the Admin page after signing in again.
 
 See [backend/README.md](backend/README.md) for architecture, conventions and the API overview.
 
