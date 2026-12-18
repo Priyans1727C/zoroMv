@@ -67,7 +67,7 @@ export function VideoFrame({ src, serverName, latency, mediaType, contextLabel, 
           transition={{ duration: 0.3 }}
           className="flex-1 overflow-auto"
         >
-          <iframe
+          {src && <iframe
             id="player-iframe"
             title="Video player"
             className="h-full w-full"
@@ -76,7 +76,7 @@ export function VideoFrame({ src, serverName, latency, mediaType, contextLabel, 
             referrerPolicy="strict-origin-when-cross-origin"
             src={src}
             onLoad={() => setLoading(false)}
-          />
+          />}
         </motion.div>
       </AnimatePresence>
 
@@ -209,13 +209,14 @@ export function ServerSelector({
           const Icon = server.icon;
 
           // Highlight only if this server is actually selected
-          const isSelected = value === server.name;
+          const serverId = server.key ?? server.name;
+          const isSelected = value === serverId;
 
           return (
             <button
-              key={server.name}
+              key={serverId}
               type="button"
-              onClick={() => onChange(server.name)}
+              onClick={() => onChange(serverId)}
               className={`group flex flex-col items-center justify-center gap-1 rounded-xl border p-2.5 transition-all duration-200 outline-none focus-visible:ring-2 focus-visible:ring-primary/50 ${
                 isSelected
                   ? "border-primary/50 bg-primary/10 ring-1 ring-primary/20"
@@ -242,7 +243,7 @@ export function ServerSelector({
                     : "text-muted-foreground/60"
                 }`}
               >
-                {isSelected ? "ONLINE" : `${server.ms}ms`}
+                {isSelected ? "ONLINE" : server.ms ? `${server.ms}ms` : "READY"}
               </div>
             </button>
           );

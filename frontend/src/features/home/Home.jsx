@@ -1,7 +1,7 @@
 import HeroCarousel from "./components/HeroCarousel";
 import CardRail from "../shared/components/CardRail";
 import { useTrendingHome,useMoviesHome,useSeriesHome } from "./hooks/useHome";
-import { useEffect,useMemo } from "react";
+import { useEffect } from "react";
 import { HERO_SLIDES, continueWatching, trendingNow } from "../../mockData/allHomeData";
 import CommunitySection from "../shared/components/CommunitySection";
 
@@ -12,8 +12,7 @@ import useContinueWatching from "../shared/hooks/usePlayer";
 import { Clock, TrendingUp,Trophy,Star,Tv,Sparkles } from "lucide-react";
 
 export default function Home() {
-   const { getSorted } = useContinueWatching();
-  const continueItems = useMemo(() => getSorted(), [getSorted]);
+   const { items: continueItems } = useContinueWatching();
   const {data: trending, isLoading, isSuccess, error,} = useTrendingHome();
   const {data: popularMovie, isLoading:isLoadingPopularMovie, isSuccess:isSuccessPopularMovie,} = useMoviesHome();
   const {data: topRatedMovie, isLoading:isLoadingTopRatedMovie, isSuccess:isSuccessTopRatedMovie,} = useMoviesHome("top_rated");
@@ -30,7 +29,6 @@ export default function Home() {
   }, [trending,topRatedMovie,isSuccess,isSuccessTopRatedMovie]);
 
 
-  if(continueItems) console.log(continueItems);
 
   return (
     <div className="flex flex-col gap-8 pb-10">

@@ -1,9 +1,7 @@
+import { tmdbImage } from "../../../api/images";
 import { Star, Tv, Clock } from "lucide-react";
 import { GENRES } from "../constants/helper";
 
-const IMAGE_BASE = "https://image.tmdb.org/t/p/w500";
-const BANNER_IMAGE = "https://image.tmdb.org/t/p/w1920";
-const EPISODE_POSTER= "https://image.tmdb.org/t/p/w227_and_h127_face"
 
 
 
@@ -15,8 +13,9 @@ export const cardDetailMapper = (item,media_type="movie") => ({
     title: item.title ?? item.name,
     originalTitle: item.original_title ?? item.original_name,
     overview: item.overview,
-    posterUrl: item.poster_path ? `${IMAGE_BASE}${item.poster_path}`: null,
-    backdropUrl: item.backdrop_path? `${BANNER_IMAGE}${item.backdrop_path}`: null,
+    posterUrl: tmdbImage(item.poster_path, "w500"),
+    posterPath: item.poster_path ?? null,
+    backdropUrl: tmdbImage(item.backdrop_path, "w1920"),
     releaseDate: item.release_date ?? item.first_air_date,
     year: (item.release_date ?? item.first_air_date)?.slice(0, 4),
     rating: item.vote_average?.toFixed(1),
@@ -35,9 +34,7 @@ export const cardDetailMapper = (item,media_type="movie") => ({
                                                 id: season.id,
                                                 seasonNumber: season.season_number,
                                                 name: season.name,
-                                                posterUrl: season.poster_path
-                                                    ? `${IMAGE_BASE}${season.poster_path}`
-                                                    : null,
+                                                posterUrl: tmdbImage(season.poster_path, "w500"),
                                                 episodeCount: season.episode_count,
                                                 })),
 
@@ -72,7 +69,7 @@ export const episodeMapper = (item) => ({
     name: item.name,
     overview: item.overview,
     runtime: item.runtime,
-    episodePosterUrl: item.still_path ? `${EPISODE_POSTER}${item.still_path}`: null,   
+    episodePosterUrl: tmdbImage(item.still_path, "w227_and_h127_face"),   
     watched: false,
 });
 
@@ -84,7 +81,7 @@ export const castMapper = (cast) => ({
     gender: cast.gender,
     role: cast.known_for_department,
     character: cast.character,
-    profileImageUrl: cast.profile_path? `${IMAGE_BASE}${cast.profile_path}`: null,
+    profileImageUrl: tmdbImage(cast.profile_path, "w185"),
 });
 
 

@@ -6,20 +6,23 @@ import Player from "../features/shared/pages/Player";
 import SearchPage from "../features/shared/pages/Search";
 
 import Browse from "../features/shared/pages/Browse";
+import AuthPage from "../features/auth/pages/AuthPage";
+import LibraryPage from "../features/library/pages/LibraryPage";
+import useHistorySync from "../features/shared/hooks/useHistorySync";
 import ComingSoonPage from "../features/shared/components/CommingSoon";
-import { Compass, Heart, User, Settings } from "lucide-react";
+import { Compass, User, Settings } from "lucide-react";
 
 const COMING_SOON_ROUTES = [
   { path: "/explore", title: "Explore", icon: Compass, description: "Discovery browsing is on the way." },
-  { path: "/favourites", title: "Favourites", icon: Heart, description: "Saved titles will land here soon." },
   { path: "/community", title: "Community", icon: Compass, description: "Community features are coming soon." },
-  { path: "/my-list", title: "My List", icon: Heart, description: "Personal watchlists will be available soon." },
   { path: "/profile", title: "Profile", icon: User, description: "Profile pages are not live yet." },
   { path: "/settings", title: "Settings", icon: Settings, description: "Settings are still being built." },
 ];
 
 
 function App() {
+  useHistorySync();
+
   return (
      <Routes>
       <Route element={<MainLayout />}>
@@ -29,6 +32,10 @@ function App() {
         {/* <Route path="test" element={<StickyCardStack />} /> */}
         <Route path="/search" element={<SearchPage />} />
         <Route path="/browse/:category" element={<Browse />} />
+        <Route path="/login" element={<AuthPage mode="login" />} />
+        <Route path="/register" element={<AuthPage mode="register" />} />
+        <Route path="/my-list" element={<LibraryPage key="watchlist" list="watchlist" />} />
+        <Route path="/favourites" element={<LibraryPage key="favourites" list="favourites" />} />
         {COMING_SOON_ROUTES.map((route) => (
           <Route
             key={route.path}

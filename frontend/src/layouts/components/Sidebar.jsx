@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { motion } from "framer-motion";
-import { Link, useLocation } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import { Home, Compass, Heart, User, Settings, Play, Sparkles } from "lucide-react";
 import { PosterSkeleton,LazyImage } from "./Skeleton";
 import useContinueWatching from "../../features/shared/hooks/usePlayer";
@@ -36,8 +36,8 @@ export default function Sidebar() {
   }, [location.pathname]);
 
 
-  const { getSorted } = useContinueWatching();
-  const continueItems = useMemo(() => getSorted(), [getSorted]);
+  const { items: continueItems } = useContinueWatching();
+  const navigate = useNavigate();
 
   return (
     <motion.aside
@@ -77,7 +77,8 @@ export default function Sidebar() {
         <div className="scroll-hide mt-4 flex flex-col gap-3 overflow-y-auto pr-1">
           {continueItems.map((item, i) => (
             <motion.button
-              key={item.id}
+              key={`${item.mediaType}-${item.id}`}
+              onClick={() => navigate(`/watch/${item.mediaType}/${item.id}`)}
               initial={{ opacity: 0, x: -10 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ delay: 0.3 + i * 0.08, duration: 0.4 }}
@@ -88,7 +89,7 @@ export default function Sidebar() {
                 {/* <PosterSkeleton className="h-full w-full rounded-lg" /> */}
                 <LazyImage src={item.posterUrl} alt={item.title} className="h-full w-full rounded-lg"/>
                 <div className="absolute inset-x-0 bottom-0 h-0.5 bg-white/20">
-                  <div className="h-full bg-primary" style={{ width: `${item.progress}%` }} />
+                  <div className="h-full bg-primary" style={{ width: `${item.progress ?? 0}%` }} />
                 </div>
               </div>
               <div className="min-w-0 flex-1">

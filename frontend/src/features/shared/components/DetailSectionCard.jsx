@@ -6,7 +6,6 @@ import {
   ChevronDown,
   Clock,
   Share2,
-  Plus,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -14,6 +13,7 @@ import {
   Star, Tv,
 } from "lucide-react";
 import { titleDetails } from "../../../mockData/cardDetail";
+import LibraryButtons from "../../library/components/LibraryButtons";
 
 const EASE = [0.22, 1, 0.36, 1];
 
@@ -125,14 +125,7 @@ export const HeroCard = memo(function HeroCard({ slide, onTrailerOpen }) {
             >
               <Play className="h-4 w-4" /> Trailer
             </motion.button>
-            <motion.button
-              whileHover={{ scale: 1.1, rotate: 90 }}
-              whileTap={{ scale: 0.95 }}
-              className="glass-panel grid h-10 w-10 place-items-center rounded-full sm:h-11 sm:w-11"
-              aria-label="Add to list"
-            >
-              <Plus className="h-4 w-4" />
-            </motion.button>
+            <LibraryButtons item={slide} mediaType={slide.type} />
             <motion.button
               whileHover={{ scale: 1.1 }}
               className="glass-panel hidden h-11 w-11 place-items-center rounded-full sm:grid"

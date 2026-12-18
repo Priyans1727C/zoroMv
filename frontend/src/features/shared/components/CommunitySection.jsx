@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { Clapperboard } from "lucide-react";
-import { communityReviews } from "../../../mockData/allHomeData";
+import { Clapperboard, Loader2, MessageSquare } from "lucide-react";
+import { Link } from "react-router";
+import { useRecentComments } from "../../comments/hooks/useComments";
 import Cute from "/assets/cute.png"
 
 const TABS = [
@@ -9,7 +10,24 @@ const TABS = [
   { key: "top", label: "Top" },
 ];
 
-// 1. Keep your ReviewCard exactly as is
+/** API comment -> the review card's shape. */
+function toReview(comment) {
+  let hue = 0;
+  for (const ch of comment.name) hue = (hue * 31 + ch.charCodeAt(0)) % 360;
+  return {
+    id: comment.id,
+    user: comment.name,
+    initials: comment.name.split(" ").filter(Boolean).map((w) => w[0]).join("").slice(0, 2).toUpperCase(),
+    avatarColor: `oklch(0.7 0.15 ${hue})`,
+    time: comment.time,
+    text: comment.text,
+    show: comment.title || (comment.mediaType === "tv" ? "A series" : "A movie"),
+    href: `/find/${comment.mediaType}/${comment.tmdbId}`,
+    liked: comment.likes,
+  };
+}
+
+// 1. Review card
 export function ReviewCard({ review, index = 0 }) {
   return (
     <motion.article
@@ -46,10 +64,10 @@ export function ReviewCard({ review, index = 0 }) {
       </div>
 
       {/* Bottom: linked show */}
-      <button className="group/link mt-4 flex items-center gap-2 text-left text-xs text-primary transition-colors hover:text-primary/80">
+      <Link to={review.href} className="group/link mt-4 flex items-center gap-2 text-left text-xs text-primary transition-colors hover:text-primary/80">
         <Clapperboard className="h-3.5 w-3.5 shrink-0" />
         <span className="truncate group-hover/link:underline">{review.show}</span>
-      </button>
+      </Link>
     </motion.article>
   );
 }
@@ -77,10 +95,8 @@ export default function CommunitySection() {
   const [activeTab, setActiveTab] = useState("newest");
   const [hideComments, setHideComments] = useState(false);
 
-  const sorted =
-    activeTab === "top"
-      ? [...communityReviews].sort((a, b) => b.liked - a.liked)
-      : communityReviews;
+  const { data, isLoading, isError } = useRecentComments(activeTab);
+  const sorted = useMemo(() => (data ?? []).map(toReview), [data]);
 
   return (
     <motion.section
@@ -150,11 +166,22 @@ export default function CommunitySection() {
                 transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
                 className="mt-auto overflow-hidden"
               >
-                <div className="scroll-hide -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto overflow-y-hidden px-4 pb-2 sm:-mx-6 sm:gap-4 sm:px-6 lg:mx-0 lg:px-0">
-                  {sorted.map((review, i) => (
-                    <ReviewCard key={review.id} review={review} index={i} />
-                  ))}
-                </div>
+                {isLoading ? (
+                  <div className="flex h-[185px] items-center justify-center text-muted-foreground">
+                    <Loader2 className="h-5 w-5 animate-spin" />
+                  </div>
+                ) : isError || sorted.length === 0 ? (
+                  <div className="flex h-[185px] flex-col items-center justify-center gap-2 text-center text-muted-foreground">
+                    <MessageSquare className="h-6 w-6 opacity-50" />
+                    <p className="text-sm">{isError ? "Couldn't load the community feed." : "No comments yet. Start the conversation on any title."}</p>
+                  </div>
+                ) : (
+                  <div className="scroll-hide -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto overflow-y-hidden px-4 pb-2 sm:-mx-6 sm:gap-4 sm:px-6 lg:mx-0 lg:px-0" data-testid="community-feed">
+                    {sorted.map((review, i) => (
+                      <ReviewCard key={review.id} review={review} index={i} />
+                    ))}
+                  </div>
+                )}
               </motion.div>
 
             </div>
