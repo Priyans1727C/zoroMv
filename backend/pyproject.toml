@@ -1,0 +1,45 @@
+[project]
+name = "zoromv-backend"
+version = "0.1.0"
+description = "FastAPI + MongoDB backend for the zoroMv streaming platform"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+    "pymongo>=4.10",          # ships the native async client (AsyncMongoClient)
+    "httpx>=0.28",            # async client for TMDB
+    "pyjwt>=2.10",
+    "pwdlib[argon2]>=0.2",    # password hashing
+    "email-validator>=2.2",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "ruff>=0.8",
+    "mypy>=1.13",
+]
+
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "ASYNC"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+markers = ["integration: needs a reachable MongoDB (deselect with -m \"not integration\")"]
