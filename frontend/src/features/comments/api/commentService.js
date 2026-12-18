@@ -33,6 +33,7 @@ export const fromApi = (c) => ({
   liked: c.liked_by_me,
   replyCount: c.reply_count,
   isMine: c.is_mine,
+  reported: Boolean(c.reported_by_me),
   isDeleted: c.is_deleted,
 });
 
@@ -84,4 +85,18 @@ export async function deleteComment(id) {
 export async function setLike(id, liked) {
   const { data } = liked ? await api.post(`/comments/${id}/like`) : await api.delete(`/comments/${id}/like`);
   return data; // { liked, like_count }
+}
+
+export const REPORT_REASONS = [
+  { value: "spam", label: "Spam" },
+  { value: "harassment", label: "Harassment" },
+  { value: "hate", label: "Hate" },
+  { value: "spoiler", label: "Unmarked spoiler" },
+  { value: "other", label: "Other" },
+];
+
+/** Flag a comment for the moderators. Reporting twice is harmless. */
+export async function reportComment(id, reason) {
+  const { data } = await api.post(`/comments/${id}/report`, { reason });
+  return data; // { reported: true }
 }

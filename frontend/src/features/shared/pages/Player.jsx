@@ -46,7 +46,7 @@ export default function Player() {
     const { save, getById } = useContinueWatching();
 
     // 3. Playback URLs come from the backend for what is playing
-    const { servers, error: sourcesError } = useStreamingSources({
+    const { servers, preferredAudio, error: sourcesError } = useStreamingSources({
         mediaType,
         id: streamId,
         season: playingSeason,
@@ -180,6 +180,8 @@ export default function Player() {
 
                         <div className="lg:shrink-0">
                             <ServerSelector
+                                key={preferredAudio}
+                                defaultCategory={preferredAudio}
                                 servers={servers}
                                 value={active?.key ?? null}
                                 onChange={setServer}

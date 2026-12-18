@@ -1,14 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router";
+import { Link, useLocation } from "react-router";
 import { AnimatePresence, motion } from "framer-motion";
-import { LogIn, LogOut, User } from "lucide-react";
-import { useQueryClient } from "@tanstack/react-query";
+import { LogIn, LogOut, Settings, ShieldCheck, User } from "lucide-react";
 
 import useAuth from "../../features/auth/hooks/useAuth";
-import { logout } from "../../features/auth/api/authService";
-
-const initials = (name = "") =>
-  name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0].toUpperCase()).join("") || "?";
+import useSignOut from "../../features/auth/hooks/useSignOut";
+import Avatar from "./Avatar";
 
 /** Topbar account button: "Sign in" for guests, avatar + menu when signed in. */
 export default function UserMenu() {
@@ -16,8 +13,7 @@ export default function UserMenu() {
   const [isOpen, setIsOpen] = useState(false);
   const menuRef = useRef(null);
   const location = useLocation();
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
+  const signOut = useSignOut();
 
   useEffect(() => {
     if (!isOpen) return;
@@ -44,9 +40,7 @@ export default function UserMenu() {
 
   async function handleLogout() {
     setIsOpen(false);
-    await logout().catch(() => {});
-    queryClient.removeQueries({ queryKey: ["history"] });
-    navigate("/");
+    await signOut();
   }
 
   return (
@@ -58,13 +52,7 @@ export default function UserMenu() {
         aria-haspopup="menu"
         aria-expanded={isOpen}
       >
-        {user.avatar_url ? (
-          <img src={user.avatar_url} alt="" className="h-10 w-10 rounded-full object-cover" />
-        ) : (
-          <div className="grid h-10 w-10 place-items-center rounded-full bg-gradient-to-br from-primary/60 to-primary/20 text-sm font-bold text-primary-foreground">
-            {initials(user.display_name)}
-          </div>
-        )}
+        <Avatar user={user} />
         <span className="max-w-[120px] truncate text-sm font-medium">{user.display_name}</span>
       </motion.button>
 
@@ -87,6 +75,14 @@ export default function UserMenu() {
             <Link role="menuitem" to="/profile" onClick={() => setIsOpen(false)} className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm hover:bg-white/10">
               <User className="h-4 w-4" /> Profile
             </Link>
+            <Link role="menuitem" to="/settings" onClick={() => setIsOpen(false)} className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm hover:bg-white/10">
+              <Settings className="h-4 w-4" /> Settings
+            </Link>
+            {user.role === "admin" && (
+              <Link role="menuitem" to="/admin" onClick={() => setIsOpen(false)} className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm hover:bg-white/10">
+                <ShieldCheck className="h-4 w-4" /> Admin
+              </Link>
+            )}
             <button role="menuitem" onClick={handleLogout} className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm text-red-300 hover:bg-red-500/10">
               <LogOut className="h-4 w-4" /> Sign out
             </button>

@@ -1,12 +1,59 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Link, useLocation, useNavigate } from "react-router";
-import { Search, X, ChevronRight, Menu, Sparkles, Loader2 } from "lucide-react";
+import { Search, X, ChevronRight, Menu, Sparkles, Loader2, LogIn, LogOut, Settings } from "lucide-react";
 import { NAV_MAIN, NAV_ACCOUNT } from "./Sidebar";
 import { PosterSkeleton } from "./Skeleton";
 
 import { useSearchHome } from "../../features/home/hooks/useHome";
 import { applyPersonFilter } from "./topbarHelper";
+import Avatar from "./Avatar";
+import useSignOut from "../../features/auth/hooks/useSignOut";
+import useAuth from "../../features/auth/hooks/useAuth";
+
+/** Bottom of the drawer: "Sign in" for guests, the account and sign-out when signed in. */
+function MobileAccount({ onClose }) {
+  const { user, isAuthenticated, isLoading } = useAuth();
+  const location = useLocation();
+  const signOut = useSignOut();
+  if (isLoading) return null;
+
+  if (!isAuthenticated) {
+    return (
+      <Link
+        to="/login"
+        state={{ from: location.pathname + location.search }}
+        onClick={onClose}
+        className="flex items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3 text-sm font-bold text-primary-foreground"
+      >
+        <LogIn className="h-4 w-4" /> Sign in
+      </Link>
+    );
+  }
+
+  return (
+    <div className="rounded-2xl bg-white/5 p-3">
+      <Link to="/profile" onClick={onClose} className="flex items-center gap-3">
+        <Avatar user={user} className="h-10 w-10 text-sm" />
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold">{user.display_name}</p>
+          <p className="truncate text-xs text-muted-foreground">@{user.username}</p>
+        </div>
+      </Link>
+      <div className="mt-3 flex gap-2">
+        <Link to="/settings" onClick={onClose} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-white/5 py-2 text-xs font-medium hover:bg-white/10">
+          <Settings className="h-3.5 w-3.5" /> Settings
+        </Link>
+        <button
+          onClick={() => { onClose?.(); signOut(); }}
+          className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-red-500/10 py-2 text-xs font-medium text-red-300 hover:bg-red-500/20"
+        >
+          <LogOut className="h-3.5 w-3.5" /> Sign out
+        </button>
+      </div>
+    </div>
+  );
+}
 
 const W = "w-[min(88vw,360px)]";
 const ISLAND = "M 0 0 L 360 0 L 360 6 C 360 40, 336 66, 300 66 L 60 66 C 24 66, 0 40, 0 6 Z";
@@ -241,7 +288,7 @@ export default function MobileNav({ open, onToggle, onClose }) {
                 </div>
                 <button onClick={onClose} aria-label="Close" className="rounded-xl p-2 hover:bg-white/5"><X className="h-5 w-5" /></button>
               </div>
-              <nav className="mt-8 flex flex-col gap-1">
+              <nav className="mt-8 flex flex-1 flex-col gap-1 overflow-y-auto">
                 {[...NAV_MAIN, "divider", ...NAV_ACCOUNT].map((item, i) =>
                   item === "divider" ? <div key={i} className="mx-2 my-4 h-px bg-border" />
                     : <Link key={item.key} to={item.path} onClick={onClose}>
@@ -251,6 +298,9 @@ export default function MobileNav({ open, onToggle, onClose }) {
                     </Link>
                 )}
               </nav>
+              <div className="mt-4" data-testid="mobile-account">
+                <MobileAccount onClose={onClose} />
+              </div>
             </motion.aside>
           </>
         )}

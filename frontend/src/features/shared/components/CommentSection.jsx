@@ -5,6 +5,7 @@ import { fade, EASE } from "./PlayerSections";
 import useAuth from "../../auth/hooks/useAuth";
 import { useRequireSignIn } from "../../library/hooks/useLibrary";
 import { useCommentActions, useComments, useReplies } from "../../comments/hooks/useComments";
+import { REPORT_REASONS } from "../../comments/api/commentService";
 import { apiErrorMessage } from "../../../api/client";
 
 /*
@@ -160,6 +161,43 @@ function OwnerActions({ onEdit, onDelete, busy }) {
   );
 }
 
+/* ─── Report (others' comments) ──────────────────────────────────── */
+function ReportAction({ comment, actions, requireAuth }) {
+  const [picking, setPicking] = useState(false);
+  if (comment.isMine || comment.isDeleted) return null;
+  if (comment.reported) {
+    return <span className="text-[11px] font-semibold text-muted-foreground/60">Reported</span>;
+  }
+  if (picking) {
+    return (
+      <span className="inline-flex flex-wrap items-center gap-1.5 text-[11px]" data-testid="report-reasons">
+        <span className="text-muted-foreground">Why?</span>
+        {REPORT_REASONS.map((reason) => (
+          <button
+            key={reason.value}
+            disabled={actions.report.isPending}
+            onClick={() =>
+              actions.report.mutate({ id: comment.id, reason: reason.value }, { onSettled: () => setPicking(false) })
+            }
+            className="rounded-full bg-white/5 px-2 py-0.5 font-semibold text-foreground/80 hover:bg-red-500/15 hover:text-red-300"
+          >
+            {reason.label}
+          </button>
+        ))}
+        <button onClick={() => setPicking(false)} className="font-semibold text-muted-foreground hover:text-foreground">Cancel</button>
+      </span>
+    );
+  }
+  return (
+    <button
+      onClick={() => requireAuth(() => setPicking(true))}
+      className="text-[11px] font-semibold text-muted-foreground/70 transition-colors hover:text-red-400"
+    >
+      Report
+    </button>
+  );
+}
+
 function Meta({ comment, small }) {
   return (
     <div className={`flex flex-wrap items-baseline gap-x-2 gap-y-0.5 ${small ? "mb-1" : "mb-1.5"}`}>
@@ -171,7 +209,7 @@ function Meta({ comment, small }) {
 }
 
 /* ─── Reply row (one level deep) ─────────────────────────────────── */
-function ReplyRow({ reply, actions, onLike, onReply }) {
+function ReplyRow({ reply, actions, onLike, onReply, requireAuth }) {
   const [editing, setEditing] = useState(false);
   return (
     <motion.div
@@ -206,6 +244,7 @@ function ReplyRow({ reply, actions, onLike, onReply }) {
                 onDelete={() => actions.remove.mutate({ id: reply.id, parentId: reply.parentId })}
               />
             )}
+            <ReportAction comment={reply} actions={actions} requireAuth={requireAuth} />
           </div>
         )}
       </div>
@@ -378,6 +417,7 @@ function CommentCard({ comment, actions, currentUser, requireAuth }) {
                 onDelete={() => actions.remove.mutate({ id: comment.id })}
               />
             )}
+            <ReportAction comment={comment} actions={actions} requireAuth={requireAuth} />
           </div>
         )}
 
@@ -411,7 +451,7 @@ function CommentCard({ comment, actions, currentUser, requireAuth }) {
                 {replies.isLoading && <div className="py-2 text-muted-foreground"><Spinner /></div>}
                 <motion.div layout className="flex flex-col">
                   {replyItems.map((r) => (
-                    <ReplyRow key={r.id} reply={r} actions={actions} onLike={like} onReply={(name) => openReplyTo(name)} />
+                    <ReplyRow key={r.id} reply={r} actions={actions} onLike={like} onReply={(name) => openReplyTo(name)} requireAuth={requireAuth} />
                   ))}
                 </motion.div>
 
@@ -455,7 +495,7 @@ export function CommentsSection({ mediaType, tmdbId, title } = {}) {
   const query = useComments({ mediaType, tmdbId, sort });
   const actions = useCommentActions({ mediaType, tmdbId, title });
   const comments = query.data?.pages.flatMap((p) => p.items) ?? [];
-  const error = actions.post.error || actions.edit.error || actions.remove.error || actions.like.error;
+  const error = actions.post.error || actions.edit.error || actions.remove.error || actions.like.error || actions.report.error;
 
   function handleTextChange(e) {
     setText(e.target.value);

@@ -63,3 +63,51 @@ export async function fetchLibraryStatus(mediaType, id) {
   const { data } = await api.get(`/me/library/status/${mediaType}/${id}`);
   return data; // { watchlist: bool, favourites: bool }
 }
+
+/** Status for up to 100 titles in one request, in the order asked. */
+export async function fetchLibraryStatusMany(titles) {
+  const { data } = await api.post("/me/library/status", {
+    items: titles.map(({ mediaType, id }) => ({ media_type: mediaType, tmdb_id: Number(id) })),
+  });
+  return data; // [{ media_type, tmdb_id, watchlist, favourites }]
+}
+
+/*
+ * A page of poster cards asks for the status of every card at once. Calls made
+ * within BATCH_DELAY_MS of each other are sent as one POST /me/library/status.
+ */
+const BATCH_DELAY_MS = 10;
+const BATCH_LIMIT = 100;
+let pending = new Map(); // "movie:550" -> { mediaType, id, waiters: [{resolve, reject}] }
+let timer = null;
+
+async function flush() {
+  const batch = [...pending.values()];
+  pending = new Map();
+  timer = null;
+  for (let start = 0; start < batch.length; start += BATCH_LIMIT) {
+    const chunk = batch.slice(start, start + BATCH_LIMIT);
+    try {
+      const results = await fetchLibraryStatusMany(chunk);
+      const byKey = new Map(results.map((r) => [`${r.media_type}:${r.tmdb_id}`, r]));
+      for (const entry of chunk) {
+        const found = byKey.get(`${entry.mediaType}:${Number(entry.id)}`);
+        const status = { watchlist: Boolean(found?.watchlist), favourites: Boolean(found?.favourites) };
+        entry.waiters.forEach((w) => w.resolve(status));
+      }
+    } catch (error) {
+      chunk.forEach((entry) => entry.waiters.forEach((w) => w.reject(error)));
+    }
+  }
+}
+
+/** Same result as fetchLibraryStatus, but batched with other calls made at the same moment. */
+export function loadLibraryStatus(mediaType, id) {
+  return new Promise((resolve, reject) => {
+    const key = `${mediaType}:${Number(id)}`;
+    const entry = pending.get(key) ?? { mediaType, id, waiters: [] };
+    entry.waiters.push({ resolve, reject });
+    pending.set(key, entry);
+    timer ??= setTimeout(flush, BATCH_DELAY_MS);
+  });
+}

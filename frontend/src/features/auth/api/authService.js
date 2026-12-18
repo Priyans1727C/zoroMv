@@ -42,3 +42,22 @@ export async function restoreSession() {
     return null;
   }
 }
+
+/** Change the password. Every other device is signed out; this one gets a fresh session. */
+export async function changePassword({ currentPassword, newPassword }) {
+  const { data } = await api.post("/auth/password", {
+    current_password: currentPassword,
+    new_password: newPassword,
+  });
+  startSession(data);
+  return data.user;
+}
+
+/** Sign out of every device, this one included. */
+export async function logoutEverywhere() {
+  try {
+    await api.post("/auth/logout-all");
+  } finally {
+    endSession();
+  }
+}
