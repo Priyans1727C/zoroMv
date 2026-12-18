@@ -51,6 +51,17 @@ class UserRepository:
         )
         return User.model_validate(doc) if doc else None
 
+    async def bump_session_version(
+        self, user_id: ObjectId, fields: dict[str, Any] | None = None
+    ) -> User | None:
+        """Invalidate all access tokens (optionally $set other fields in the same write)."""
+        doc = await self.collection.find_one_and_update(
+            {"_id": user_id},
+            {"$inc": {"session_version": 1}, "$set": {**(fields or {}), "updated_at": utcnow()}},
+            return_document=ReturnDocument.AFTER,
+        )
+        return User.model_validate(doc) if doc else None
+
     async def record_login(self, user_id: ObjectId, *, new_password_hash: str | None) -> None:
         fields: dict[str, Any] = {"last_login_at": utcnow()}
         if new_password_hash:

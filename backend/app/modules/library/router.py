@@ -13,7 +13,13 @@ from app.common.types import MediaType
 from app.modules.auth.dependencies import CurrentUserDep
 from app.modules.library.models import LibraryList
 from app.modules.library.repository import LibraryRepository
-from app.modules.library.schemas import LibraryItemOut, LibrarySnapshot, LibraryStatusOut
+from app.modules.library.schemas import (
+    LibraryItemOut,
+    LibrarySnapshot,
+    LibraryStatusBatchIn,
+    LibraryStatusItem,
+    LibraryStatusOut,
+)
 from app.modules.library.service import LibraryService
 
 router = APIRouter(prefix="/me/library", tags=["library"])
@@ -37,6 +43,19 @@ async def title_status(
     media_type: MediaType, tmdb_id: TmdbIdPath, user: CurrentUserDep, service: LibraryServiceDep
 ) -> LibraryStatusOut:
     return await service.status(user.id, media_type, tmdb_id)
+
+
+@router.post(
+    "/status",
+    response_model=list[LibraryStatusItem],
+    summary="Which lists each of up to 100 titles is in",
+    description="For poster grids: one request instead of one per card. Duplicates are "
+    "collapsed; results keep the order asked.",
+)
+async def titles_status(
+    body: LibraryStatusBatchIn, user: CurrentUserDep, service: LibraryServiceDep
+) -> list[LibraryStatusItem]:
+    return await service.status_many(user.id, body.items)
 
 
 @router.get(

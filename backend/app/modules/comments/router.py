@@ -19,9 +19,11 @@ from app.modules.comments.schemas import (
     CommentCreate,
     CommentOut,
     CommentPage,
+    CommentReportIn,
     CommentSort,
     CommentUpdate,
     LikeOut,
+    ReportOut,
 )
 from app.modules.comments.service import CommentService
 from app.modules.users.repository import UserRepository
@@ -31,6 +33,7 @@ router = APIRouter(prefix="/comments", tags=["comments"])
 # Per account, so one person can't flood a thread from many IPs (or block an IP shared by many).
 POST_LIMIT, POST_WINDOW_SECONDS = 10, 60
 LIKE_LIMIT, LIKE_WINDOW_SECONDS = 120, 60
+REPORT_LIMIT, REPORT_WINDOW_SECONDS = 20, 3600
 
 
 def get_comment_service(db: DbDep) -> CommentService:
@@ -154,3 +157,21 @@ async def unlike_comment(
 ) -> LikeOut:
     _limit_user(request, user.id, "comment-like", LIKE_LIMIT, LIKE_WINDOW_SECONDS)
     return await service.unlike(user, comment_id)
+
+
+@router.post(
+    "/{comment_id}/report",
+    response_model=ReportOut,
+    summary="Report a comment to the moderators",
+    description="Once per user per comment (repeats are ignored). A comment reported by "
+    "several users is hidden until an admin reviews it.",
+)
+async def report_comment(
+    comment_id: CommentIdDep,
+    body: CommentReportIn,
+    request: Request,
+    user: CurrentUserDep,
+    service: CommentServiceDep,
+) -> ReportOut:
+    _limit_user(request, user.id, "comment-report", REPORT_LIMIT, REPORT_WINDOW_SECONDS)
+    return await service.report(user, comment_id, body)

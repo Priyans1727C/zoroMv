@@ -58,15 +58,21 @@ async def burn_password_check(password: str) -> None:
 class AccessTokenClaims:
     user_id: str
     role: str
+    # Must match the user's current session_version; bumping it (password change,
+    # "log out everywhere") invalidates every access token issued before.
+    session_version: int = 0
 
 
-def create_access_token(user_id: str, role: str, settings: Settings) -> tuple[str, int]:
+def create_access_token(
+    user_id: str, role: str, settings: Settings, session_version: int = 0
+) -> tuple[str, int]:
     """Returns (token, lifetime in seconds)."""
     lifetime = timedelta(minutes=settings.access_token_expire_minutes)
     now = utcnow()
     payload = {
         "sub": user_id,
         "role": role,
+        "sv": session_version,
         "type": ACCESS_TOKEN_TYPE,
         "iss": TOKEN_ISSUER,
         "iat": now,
@@ -94,7 +100,13 @@ def decode_access_token(token: str, settings: Settings) -> AccessTokenClaims:
 
     if payload.get("type") != ACCESS_TOKEN_TYPE:
         raise UnauthorizedError("Invalid access token")
-    return AccessTokenClaims(user_id=payload["sub"], role=payload.get("role", "user"))
+    try:
+        session_version = int(payload.get("sv", 0))
+    except (TypeError, ValueError):
+        raise UnauthorizedError("Invalid access token") from None
+    return AccessTokenClaims(
+        user_id=payload["sub"], role=payload.get("role", "user"), session_version=session_version
+    )
 
 
 # ------------------------------------------------------------- refresh tokens

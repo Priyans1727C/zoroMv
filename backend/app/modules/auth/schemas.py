@@ -31,6 +31,11 @@ class LoginIn(_StrictModel):
     password: Annotated[str, StringConstraints(min_length=1, max_length=128)]
 
 
+class ChangePasswordIn(_StrictModel):
+    current_password: Annotated[str, StringConstraints(min_length=1, max_length=128)]
+    new_password: NewPassword
+
+
 class TokenOut(APIModel):
     """Returned by register, login and refresh. The refresh token is set as a cookie, not here."""
 

@@ -10,6 +10,7 @@ from pydantic import AfterValidator, ConfigDict, Field, model_validator
 from app.common.schemas import APIModel
 from app.common.types import MediaType, PyObjectId, episode_fields_error
 from app.modules.comments.models import MAX_LINKS, MAX_TEXT_LENGTH
+from app.modules.comments.moderation import mask_profanity
 from app.modules.history.models import Title, TmdbId
 
 _CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
@@ -28,7 +29,7 @@ def _clean_text(value: str) -> str:
         raise ValueError(f"comment can't be longer than {MAX_TEXT_LENGTH} characters")
     if len(_LINK.findall(text)) > MAX_LINKS:
         raise ValueError(f"comment can't contain more than {MAX_LINKS} links")
-    return text
+    return mask_profanity(text)
 
 
 CommentText = Annotated[str, Field(max_length=MAX_TEXT_LENGTH * 2), AfterValidator(_clean_text)]
@@ -98,6 +99,7 @@ class CommentOut(APIModel):
     is_deleted: bool
     author: AuthorOut | None  # None when deleted
     liked_by_me: bool = False
+    reported_by_me: bool = False
     is_mine: bool = False
 
 
@@ -110,3 +112,31 @@ class CommentPage(APIModel):
 class LikeOut(APIModel):
     liked: bool
     like_count: int
+
+
+class ReportReason(StrEnum):
+    SPAM = "spam"
+    HARASSMENT = "harassment"
+    HATE = "hate"
+    SPOILER = "spoiler"  # an unmarked spoiler
+    OTHER = "other"
+
+
+class CommentReportIn(APIModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: ReportReason
+    note: Annotated[str, Field(max_length=300)] | None = None
+
+
+class ReportOut(APIModel):
+    reported: bool
+
+
+class ReportedCommentOut(CommentOut):
+    """A comment in the admin moderation queue."""
+
+    report_count: int
+    hidden: bool
+    reasons: dict[str, int]  # reason -> how many reports gave it
+    author_id: str | None

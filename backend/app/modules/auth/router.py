@@ -16,9 +16,9 @@ from fastapi import APIRouter, Cookie, Depends, Request, Response, status
 from app.api.deps import DbDep, SettingsDep
 from app.common.rate_limit import rate_limit
 from app.core.config import Settings
-from app.modules.auth.dependencies import UserRepositoryDep
+from app.modules.auth.dependencies import CurrentUserDep, UserRepositoryDep
 from app.modules.auth.repository import RefreshTokenRepository
-from app.modules.auth.schemas import LoginIn, RegisterIn, TokenOut
+from app.modules.auth.schemas import ChangePasswordIn, LoginIn, RegisterIn, TokenOut
 from app.modules.auth.service import AuthService, ClientInfo, Session
 from app.modules.users.schemas import UserOut
 
@@ -135,4 +135,48 @@ async def logout(
         secure=settings.refresh_cookie_secure,
         samesite=settings.refresh_cookie_samesite,
     )
+    return response
+
+
+def _clear_refresh_cookie(response: Response, settings: Settings) -> None:
+    response.delete_cookie(
+        REFRESH_COOKIE,
+        path=_cookie_path(settings),
+        httponly=True,
+        secure=settings.refresh_cookie_secure,
+        samesite=settings.refresh_cookie_samesite,
+    )
+
+
+@router.post(
+    "/password",
+    response_model=TokenOut,
+    summary="Change password and sign out other devices",
+    description="Every other device is signed out at once. This device gets a new session "
+    "(new access token in the body, new refresh cookie).",
+    dependencies=[Depends(rate_limit("change-password", limit=5, window_seconds=900))],
+)
+async def change_password(
+    body: ChangePasswordIn,
+    request: Request,
+    response: Response,
+    user: CurrentUserDep,
+    service: AuthServiceDep,
+    settings: SettingsDep,
+) -> TokenOut:
+    session = await service.change_password(user, body, _client_info(request))
+    return _respond_with_session(response, session, settings)
+
+
+@router.post(
+    "/logout-all",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Sign out every device, including this one",
+)
+async def logout_all(
+    user: CurrentUserDep, service: AuthServiceDep, settings: SettingsDep
+) -> Response:
+    await service.logout_everywhere(user)
+    response = Response(status_code=status.HTTP_204_NO_CONTENT)
+    _clear_refresh_cookie(response, settings)
     return response

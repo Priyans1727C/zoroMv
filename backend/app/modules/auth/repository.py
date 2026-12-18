@@ -59,6 +59,12 @@ class RefreshTokenRepository:
     async def get(self, token_hash: str) -> dict[str, Any] | None:
         return await self.collection.find_one({"token_hash": token_hash})
 
+    async def revoke_all_for_user(self, user_id: ObjectId) -> int:
+        result = await self.collection.update_many(
+            {"user_id": user_id, "revoked_at": None}, {"$set": {"revoked_at": utcnow()}}
+        )
+        return result.modified_count
+
     async def revoke_family(self, family_id: str) -> int:
         result = await self.collection.update_many(
             {"family_id": family_id, "revoked_at": None}, {"$set": {"revoked_at": utcnow()}}

@@ -45,6 +45,8 @@ async def _user_from_token(token: str, settings: Settings, users: UserRepository
     user = await users.get_by_id(claims.user_id)
     if user is None or not user.is_active:
         raise UnauthorizedError("Account no longer available")
+    if claims.session_version != user.session_version:
+        raise UnauthorizedError("Session ended, please sign in again")
     return user
 
 

@@ -22,6 +22,30 @@ class StreamingServerRepository:
         )
         return await cursor.to_list()
 
+    async def list_all(self) -> list[dict[str, Any]]:
+        cursor = self.collection.find({}, _PROJECTION).sort([("priority", 1), ("name", 1)])
+        return await cursor.to_list()
+
+    async def get(self, key: str) -> dict[str, Any] | None:
+        return await self.collection.find_one({"key": key}, _PROJECTION)
+
+    async def insert(self, server: StreamingServer) -> None:
+        """Raises pymongo DuplicateKeyError if the key exists."""
+        now = utcnow()
+        await self.collection.insert_one(
+            {**server.model_dump(), "created_at": now, "updated_at": now}
+        )
+
+    async def replace(self, server: StreamingServer) -> None:
+        doc = server.model_dump(exclude={"created_at"})
+        await self.collection.update_one(
+            {"key": server.key}, {"$set": {**doc, "updated_at": utcnow()}}
+        )
+
+    async def delete(self, key: str) -> bool:
+        result = await self.collection.delete_one({"key": key})
+        return result.deleted_count == 1
+
     async def count(self) -> int:
         return await self.collection.count_documents({})
 

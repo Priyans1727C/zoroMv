@@ -19,7 +19,7 @@ from pymongo.errors import DuplicateKeyError
 
 from app.common.utils import utcnow
 from app.core.config import Settings
-from app.core.exceptions import ConflictError, ForbiddenError, UnauthorizedError
+from app.core.exceptions import BadRequestError, ConflictError, ForbiddenError, UnauthorizedError
 from app.core.security import (
     burn_password_check,
     create_access_token,
@@ -29,7 +29,7 @@ from app.core.security import (
     verify_password,
 )
 from app.modules.auth.repository import RefreshTokenRepository
-from app.modules.auth.schemas import LoginIn, RegisterIn
+from app.modules.auth.schemas import ChangePasswordIn, LoginIn, RegisterIn
 from app.modules.users.models import User, UserRole
 from app.modules.users.repository import UserRepository
 
@@ -124,7 +124,9 @@ class AuthService:
             raise UnauthorizedError("Account no longer available")
 
         await self._store_refresh_token(user.id, record["family_id"], next_token, client)
-        access_token, expires_in = create_access_token(str(user.id), user.role, self.settings)
+        access_token, expires_in = create_access_token(
+            str(user.id), user.role, self.settings, user.session_version
+        )
         return Session(user, access_token, expires_in, next_token)
 
     async def logout(self, raw_token: str | None) -> None:
@@ -135,12 +137,43 @@ class AuthService:
         if record is not None:
             await self.tokens.revoke_family(record["family_id"])
 
+    async def change_password(
+        self, user: User, data: ChangePasswordIn, client: ClientInfo
+    ) -> Session:
+        """Set a new password, sign out every other device, and start a fresh session here."""
+        is_valid, _ = await verify_password(data.current_password, user.password_hash)
+        if not is_valid:
+            raise BadRequestError(
+                "Current password is incorrect", details={"field": "current_password"}
+            )
+        if data.new_password == data.current_password:
+            raise BadRequestError(
+                "The new password must be different", details={"field": "new_password"}
+            )
+
+        updated = await self.users.bump_session_version(
+            user.id, {"password_hash": await hash_password(data.new_password)}
+        )
+        if updated is None:
+            raise UnauthorizedError("Account no longer available")
+        revoked = await self.tokens.revoke_all_for_user(user.id)
+        logger.info("Password changed for user %s; %d session(s) revoked", user.id, revoked)
+        return await self._start_session(updated, client)
+
+    async def logout_everywhere(self, user: User) -> None:
+        """Sign out every device, including this one."""
+        await self.users.bump_session_version(user.id)
+        revoked = await self.tokens.revoke_all_for_user(user.id)
+        logger.info("User %s logged out everywhere; %d session(s) revoked", user.id, revoked)
+
     # -------------------------------------------------------------- helpers
 
     async def _start_session(self, user: User, client: ClientInfo) -> Session:
         refresh_token = new_refresh_token()
         await self._store_refresh_token(user.id, uuid.uuid4().hex, refresh_token, client)
-        access_token, expires_in = create_access_token(str(user.id), user.role, self.settings)
+        access_token, expires_in = create_access_token(
+            str(user.id), user.role, self.settings, user.session_version
+        )
         return Session(user, access_token, expires_in, refresh_token)
 
     async def _store_refresh_token(

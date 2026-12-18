@@ -17,6 +17,8 @@ from app.common.types import MediaType, PyObjectId
 
 MAX_TEXT_LENGTH = 2000
 MAX_LINKS = 3
+# A comment reported by this many different users is hidden until an admin reviews it.
+AUTO_HIDE_REPORTS = 5
 
 
 class Comment(BaseModel):
@@ -42,6 +44,8 @@ class Comment(BaseModel):
     updated_at: datetime
     edited_at: datetime | None = None
     deleted_at: datetime | None = None
+    report_count: int = 0
+    hidden: bool = False  # hidden by reports, pending admin review
 
     @property
     def is_deleted(self) -> bool:

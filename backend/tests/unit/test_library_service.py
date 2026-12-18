@@ -12,7 +12,7 @@ from app.common.utils import utcnow
 from app.core.exceptions import ConflictError
 from app.modules.library import service as library_service
 from app.modules.library.models import LibraryItem, LibraryList
-from app.modules.library.schemas import LibrarySnapshot
+from app.modules.library.schemas import LibrarySnapshot, TitleRef
 from app.modules.library.service import LibraryService
 
 USER, OTHER = ObjectId(), ObjectId()
@@ -63,6 +63,13 @@ class FakeLibrary:
 
     async def delete(self, user_id, library_list, media_type, tmdb_id):
         self.rows.pop((user_id, library_list, media_type, tmdb_id), None)
+
+    async def lists_containing_many(self, user_id, titles):
+        found: dict = {}
+        for uid, lst, mt, tid in self.rows:
+            if uid == user_id and (mt, tid) in titles:
+                found.setdefault((mt, tid), set()).add(lst)
+        return found
 
     async def lists_containing(self, user_id, media_type, tmdb_id):
         return {
@@ -172,3 +179,21 @@ async def test_full_list_rejects_new_titles_but_allows_updates(
 def test_snapshot_rejects_bad_input(fields: dict[str, Any]) -> None:
     with pytest.raises(ValidationError):
         LibrarySnapshot(**fields)
+
+
+async def test_status_many_keeps_order_and_collapses_duplicates(service: LibraryService) -> None:
+    await service.add(USER, WATCHLIST, MOVIE, 550, snap())
+    await service.add(USER, FAVOURITES, TV, 94605, snap("Arcane"))
+    refs = [
+        TitleRef(media_type=TV, tmdb_id=94605),
+        TitleRef(media_type=MOVIE, tmdb_id=550),
+        TitleRef(media_type=MOVIE, tmdb_id=1),
+        TitleRef(media_type=MOVIE, tmdb_id=550),
+    ]
+    result = await service.status_many(USER, refs)
+    assert [(r.tmdb_id, r.watchlist, r.favourites) for r in result] == [
+        (94605, False, True),
+        (550, True, False),
+        (1, False, False),
+    ]
+    assert all(not r.watchlist for r in await service.status_many(OTHER, refs))

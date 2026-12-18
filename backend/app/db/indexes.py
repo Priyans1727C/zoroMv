@@ -87,6 +87,14 @@ INDEXES: dict[str, list[IndexModel]] = {
         # Community feed across titles.
         IndexModel([("parent_id", ASCENDING), ("created_at", DESCENDING)], name="recent"),
         IndexModel([("user_id", ASCENDING)], name="author"),
+        # Admin moderation queue.
+        IndexModel([("report_count", DESCENDING)], name="reported"),
+    ],
+    collections.COMMENT_REPORTS: [
+        IndexModel(
+            [("comment_id", ASCENDING), ("user_id", ASCENDING)], unique=True, name="uniq_report"
+        ),
+        IndexModel([("user_id", ASCENDING), ("comment_id", ASCENDING)], name="user_reports"),
     ],
     collections.COMMENT_LIKES: [
         IndexModel(

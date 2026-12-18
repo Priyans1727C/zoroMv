@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from fastapi.dependencies.models import Dependant
 from fastapi.routing import APIRoute
 
-from app.modules.auth.dependencies import get_current_user, get_optional_user
+from app.modules.auth.dependencies import get_current_user, get_optional_user, require_admin
 
 # Routes anyone can call. Signed-in users may get personalised results.
 GUEST_ROUTES = {
@@ -48,6 +48,20 @@ ACCOUNT_ROUTES = {
     "DELETE /api/v1/comments/{comment_id}",
     "POST /api/v1/comments/{comment_id}/like",
     "DELETE /api/v1/comments/{comment_id}/like",
+    "POST /api/v1/comments/{comment_id}/report",
+    "POST /api/v1/me/library/status",
+    "POST /api/v1/auth/password",
+    "POST /api/v1/auth/logout-all",
+}
+
+# Admin-only routes (role "admin"); a subset of account routes in spirit.
+ADMIN_ROUTES = {
+    "GET /api/v1/admin/streaming/servers",
+    "POST /api/v1/admin/streaming/servers",
+    "PATCH /api/v1/admin/streaming/servers/{key}",
+    "DELETE /api/v1/admin/streaming/servers/{key}",
+    "GET /api/v1/admin/comments/reports",
+    "POST /api/v1/admin/comments/{comment_id}/dismiss",
 }
 
 
@@ -76,14 +90,15 @@ def _routes(app: FastAPI) -> dict[str, Dependant]:
             for method in methods:
                 found[f"{method} {path}"] = dependant
 
-    assert len(found) >= len(GUEST_ROUTES) + len(ACCOUNT_ROUTES), "route discovery broke"
+    expected = len(GUEST_ROUTES) + len(ACCOUNT_ROUTES) + len(ADMIN_ROUTES)
+    assert len(found) >= expected, "route discovery broke"
     return found
 
 
 def test_every_route_is_classified(app: FastAPI) -> None:
-    unclassified = set(_routes(app)) - GUEST_ROUTES - ACCOUNT_ROUTES
+    unclassified = set(_routes(app)) - GUEST_ROUTES - ACCOUNT_ROUTES - ADMIN_ROUTES
 
-    assert not unclassified, f"Add these to GUEST_ROUTES or ACCOUNT_ROUTES: {unclassified}"
+    assert not unclassified, f"Add these to GUEST/ACCOUNT/ADMIN_ROUTES: {unclassified}"
 
 
 def test_watching_never_requires_an_account(app: FastAPI) -> None:
@@ -102,3 +117,10 @@ def test_personal_data_always_requires_an_account(app: FastAPI) -> None:
     }
 
     assert not open_routes, f"These routes must use CurrentUserDep: {open_routes}"
+
+
+def test_admin_routes_require_the_admin_role(app: FastAPI) -> None:
+    routes = _routes(app)
+    unguarded = {name for name in ADMIN_ROUTES if not _uses(routes[name], require_admin)}
+
+    assert not unguarded, f"These admin routes must depend on require_admin: {unguarded}"

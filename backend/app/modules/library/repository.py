@@ -88,6 +88,24 @@ class LibraryRepository:
         )
         return {LibraryList(doc["list"]) for doc in await cursor.to_list()}
 
+    async def lists_containing_many(
+        self, user_id: ObjectId, titles: list[tuple[MediaType, int]]
+    ) -> dict[tuple[MediaType, int], set[LibraryList]]:
+        if not titles:
+            return {}
+        cursor = self.collection.find(
+            {
+                "user_id": user_id,
+                "$or": [{"media_type": mt.value, "tmdb_id": tid} for mt, tid in titles],
+            },
+            {"media_type": 1, "tmdb_id": 1, "list": 1},
+        )
+        found: dict[tuple[MediaType, int], set[LibraryList]] = {}
+        for doc in await cursor.to_list():
+            key = (MediaType(doc["media_type"]), doc["tmdb_id"])
+            found.setdefault(key, set()).add(LibraryList(doc["list"]))
+        return found
+
     @staticmethod
     def _key(
         user_id: ObjectId, library_list: LibraryList, media_type: MediaType, tmdb_id: int

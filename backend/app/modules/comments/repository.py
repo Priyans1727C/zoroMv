@@ -15,7 +15,7 @@ from app.common.types import MediaType
 from app.common.utils import utcnow
 from app.core.exceptions import BadRequestError
 from app.db import collections
-from app.modules.comments.models import Comment
+from app.modules.comments.models import AUTO_HIDE_REPORTS, Comment
 from app.modules.comments.schemas import CommentSort
 
 
@@ -38,6 +38,7 @@ class CommentRepository:
     def __init__(self, db: AsyncDatabase) -> None:
         self.comments = db[collections.COMMENTS]
         self.likes = db[collections.COMMENT_LIKES]
+        self.reports = db[collections.COMMENT_REPORTS]
 
     # ------------------------------------------------------------- reading
 
@@ -62,6 +63,7 @@ class CommentRepository:
             "season": season,
             "episode": episode,
             "parent_id": None,
+            "hidden": {"$ne": True},
             # Deleted comments stay only as placeholders for threads with replies.
             "$or": [{"deleted_at": None}, {"reply_count": {"$gt": 0}}],
         }
@@ -71,7 +73,7 @@ class CommentRepository:
     async def list_replies(
         self, parent_id: ObjectId, *, cursor: str | None, limit: int
     ) -> tuple[list[Comment], str | None]:
-        query = {"parent_id": parent_id, "deleted_at": None}
+        query = {"parent_id": parent_id, "deleted_at": None, "hidden": {"$ne": True}}
         # Replies read as a conversation: oldest first.
         return await self._page(query, "created_at", ASCENDING, None, cursor, limit)
 
@@ -79,7 +81,12 @@ class CommentRepository:
         self, *, sort: CommentSort, since: datetime | None, limit: int
     ) -> list[Comment]:
         """Top-level, non-spoiler comments across all titles (community feed)."""
-        query: dict[str, Any] = {"parent_id": None, "deleted_at": None, "spoiler": False}
+        query: dict[str, Any] = {
+            "parent_id": None,
+            "deleted_at": None,
+            "spoiler": False,
+            "hidden": {"$ne": True},
+        }
         if since:
             query["created_at"] = {"$gte": since}
         order = (
@@ -126,6 +133,73 @@ class CommentRepository:
         )
         return {doc["comment_id"] for doc in await cursor.to_list()}
 
+    async def reported_ids(self, user_id: ObjectId, comment_ids: list[ObjectId]) -> set[ObjectId]:
+        if not comment_ids:
+            return set()
+        cursor = self.reports.find(
+            {"user_id": user_id, "comment_id": {"$in": comment_ids}}, {"comment_id": 1}
+        )
+        return {doc["comment_id"] for doc in await cursor.to_list()}
+
+    # ------------------------------------------------------------- moderation
+
+    async def add_report(
+        self, comment_id: ObjectId, user_id: ObjectId, reason: str, note: str | None
+    ) -> bool:
+        """Record one user's report (once per user). Hides the comment at the threshold.
+
+        Returns False if this user had already reported it.
+        """
+        try:
+            await self.reports.insert_one(
+                {
+                    "comment_id": comment_id,
+                    "user_id": user_id,
+                    "reason": reason,
+                    "note": note,
+                    "created_at": utcnow(),
+                }
+            )
+        except DuplicateKeyError:
+            return False
+        doc = await self.comments.find_one_and_update(
+            {"_id": comment_id},
+            {"$inc": {"report_count": 1}},
+            projection={"report_count": 1},
+            return_document=ReturnDocument.AFTER,
+        )
+        if doc and doc["report_count"] >= AUTO_HIDE_REPORTS:
+            await self.comments.update_one({"_id": comment_id}, {"$set": {"hidden": True}})
+        return True
+
+    async def list_reported(self, limit: int) -> list[Comment]:
+        cursor = (
+            self.comments.find({"report_count": {"$gt": 0}, "deleted_at": None})
+            .sort([("hidden", DESCENDING), ("report_count", DESCENDING), ("_id", DESCENDING)])
+            .limit(limit)
+        )
+        return [Comment.model_validate(doc) for doc in await cursor.to_list()]
+
+    async def report_reasons(self, comment_ids: list[ObjectId]) -> dict[ObjectId, dict[str, int]]:
+        if not comment_ids:
+            return {}
+        pipeline = [
+            {"$match": {"comment_id": {"$in": comment_ids}}},
+            {"$group": {"_id": {"c": "$comment_id", "r": "$reason"}, "n": {"$sum": 1}}},
+        ]
+        result: dict[ObjectId, dict[str, int]] = {}
+        async for row in await self.reports.aggregate(pipeline):
+            result.setdefault(row["_id"]["c"], {})[row["_id"]["r"]] = row["n"]
+        return result
+
+    async def clear_reports(self, comment_id: ObjectId) -> bool:
+        """Dismiss all reports: un-hide the comment and reset its count."""
+        await self.reports.delete_many({"comment_id": comment_id})
+        result = await self.comments.update_one(
+            {"_id": comment_id}, {"$set": {"report_count": 0, "hidden": False}}
+        )
+        return result.matched_count == 1
+
     # ------------------------------------------------------------- writing
 
     async def create(self, fields: dict[str, Any]) -> Comment:
@@ -138,6 +212,8 @@ class CommentRepository:
             "updated_at": now,
             "edited_at": None,
             "deleted_at": None,
+            "report_count": 0,
+            "hidden": False,
         }
         result = await self.comments.insert_one(doc)
         return Comment.model_validate({**doc, "_id": result.inserted_id})

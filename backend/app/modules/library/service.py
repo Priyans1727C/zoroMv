@@ -15,7 +15,13 @@ from app.common.types import MediaType
 from app.core.exceptions import ConflictError
 from app.modules.library.models import MAX_ITEMS_PER_LIST, LibraryItem, LibraryList
 from app.modules.library.repository import LibraryRepository
-from app.modules.library.schemas import LibraryItemOut, LibrarySnapshot, LibraryStatusOut
+from app.modules.library.schemas import (
+    LibraryItemOut,
+    LibrarySnapshot,
+    LibraryStatusItem,
+    LibraryStatusOut,
+    TitleRef,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -72,3 +78,19 @@ class LibraryService:
             watchlist=LibraryList.WATCHLIST in lists,
             favourites=LibraryList.FAVOURITES in lists,
         )
+
+    async def status_many(
+        self, user_id: ObjectId, titles: list[TitleRef]
+    ) -> list[LibraryStatusItem]:
+        """Status for up to 100 titles in one query (poster grids), in the order asked."""
+        keys = list(dict.fromkeys((t.media_type, t.tmdb_id) for t in titles))
+        found = await self.repository.lists_containing_many(user_id, keys)
+        return [
+            LibraryStatusItem(
+                media_type=media_type,
+                tmdb_id=tmdb_id,
+                watchlist=LibraryList.WATCHLIST in found.get((media_type, tmdb_id), set()),
+                favourites=LibraryList.FAVOURITES in found.get((media_type, tmdb_id), set()),
+            )
+            for media_type, tmdb_id in keys
+        ]

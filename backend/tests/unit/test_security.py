@@ -120,3 +120,10 @@ def test_unsafe_auth_settings_are_rejected(
 
     with pytest.raises(ValidationError, match=message):
         Settings(**data)
+
+
+def test_access_token_carries_session_version(settings) -> None:
+    token, _ = create_access_token("u1", "user", settings, session_version=3)
+    assert decode_access_token(token, settings).session_version == 3
+    legacy, _ = create_access_token("u1", "user", settings)
+    assert decode_access_token(legacy, settings).session_version == 0

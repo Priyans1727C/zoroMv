@@ -23,9 +23,12 @@ from app.modules.comments.schemas import (
     CommentCreate,
     CommentOut,
     CommentPage,
+    CommentReportIn,
     CommentSort,
     CommentUpdate,
     LikeOut,
+    ReportedCommentOut,
+    ReportOut,
 )
 from app.modules.users.models import User, UserRole
 from app.modules.users.repository import UserRepository
@@ -139,6 +142,36 @@ class CommentService:
         await self._get_live(comment_id)
         return LikeOut(liked=False, like_count=await self.comments.remove_like(comment_id, user.id))
 
+    # ------------------------------------------------------------- moderation
+
+    async def report(self, user: User, comment_id: ObjectId, data: CommentReportIn) -> ReportOut:
+        comment = await self._get_live(comment_id)
+        if comment.user_id == user.id:
+            raise BadRequestError("You can't report your own comment")
+        if await self.comments.add_report(comment_id, user.id, data.reason.value, data.note):
+            logger.info("Comment %s reported by %s (%s)", comment_id, user.id, data.reason)
+        return ReportOut(reported=True)
+
+    async def reported_queue(self, admin: User, limit: int) -> list[ReportedCommentOut]:
+        comments = await self.comments.list_reported(limit)
+        reasons = await self.comments.report_reasons([c.id for c in comments])
+        presented = await self._present(comments, admin)
+        return [
+            ReportedCommentOut(
+                **out.model_dump(),
+                report_count=c.report_count,
+                hidden=c.hidden,
+                reasons=reasons.get(c.id, {}),
+                author_id=str(c.user_id),
+            )
+            for c, out in zip(comments, presented, strict=True)
+        ]
+
+    async def dismiss_reports(self, admin: User, comment_id: ObjectId) -> None:
+        if not await self.comments.clear_reports(comment_id):
+            raise NotFoundError("Comment not found")
+        logger.info("Admin %s dismissed reports on comment %s", admin.id, comment_id)
+
     # ------------------------------------------------------------- helpers
 
     async def _get_live(self, comment_id: ObjectId) -> Comment:
@@ -152,14 +185,21 @@ class CommentService:
         authors = await self.users.get_public_profiles(
             {c.user_id for c in comments if not c.is_deleted}
         )
-        liked = (
-            await self.comments.liked_ids(viewer.id, [c.id for c in comments]) if viewer else set()
-        )
-        return [self._to_out(c, authors.get(c.user_id), c.id in liked, viewer) for c in comments]
+        ids = [c.id for c in comments]
+        liked = await self.comments.liked_ids(viewer.id, ids) if viewer else set()
+        reported = await self.comments.reported_ids(viewer.id, ids) if viewer else set()
+        return [
+            self._to_out(c, authors.get(c.user_id), c.id in liked, viewer, c.id in reported)
+            for c in comments
+        ]
 
     @staticmethod
     def _to_out(
-        comment: Comment, author: dict[str, Any] | None, liked: bool, viewer: User | None
+        comment: Comment,
+        author: dict[str, Any] | None,
+        liked: bool,
+        viewer: User | None,
+        reported: bool = False,
     ) -> CommentOut:
         show_author = author is not None and not comment.is_deleted
         return CommentOut(
@@ -186,5 +226,6 @@ class CommentService:
             if show_author
             else None,
             liked_by_me=liked,
+            reported_by_me=reported,
             is_mine=viewer is not None and comment.user_id == viewer.id and not comment.is_deleted,
         )

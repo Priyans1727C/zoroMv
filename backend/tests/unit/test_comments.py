@@ -10,9 +10,16 @@ from pydantic import ValidationError
 from app.common.types import MediaType
 from app.common.utils import utcnow
 from app.core.exceptions import BadRequestError, ForbiddenError, NotFoundError
-from app.modules.comments.models import Comment
+from app.modules.comments.models import AUTO_HIDE_REPORTS, Comment
+from app.modules.comments.moderation import mask_profanity
 from app.modules.comments.repository import decode_cursor, encode_cursor
-from app.modules.comments.schemas import CommentCreate, CommentSort, CommentUpdate
+from app.modules.comments.schemas import (
+    CommentCreate,
+    CommentReportIn,
+    CommentSort,
+    CommentUpdate,
+    ReportReason,
+)
 from app.modules.comments.service import CommentService
 from app.modules.users.models import User, UserRole
 
@@ -40,6 +47,7 @@ class FakeComments:
     def __init__(self) -> None:
         self.rows: dict[ObjectId, dict[str, Any]] = {}
         self.likes: set[tuple[ObjectId, ObjectId]] = set()
+        self.reports: dict[tuple[ObjectId, ObjectId], str] = {}
 
     async def get(self, comment_id):
         row = self.rows.get(comment_id)
@@ -89,6 +97,38 @@ class FakeComments:
 
     async def liked_ids(self, user_id, comment_ids):
         return {cid for cid in comment_ids if (cid, user_id) in self.likes}
+
+    async def reported_ids(self, user_id, comment_ids):
+        return {cid for cid in comment_ids if (cid, user_id) in self.reports}
+
+    async def add_report(self, comment_id, user_id, reason, note):
+        if (comment_id, user_id) in self.reports:
+            return False
+        self.reports[(comment_id, user_id)] = reason
+        row = self.rows[comment_id]
+        row["report_count"] = row.get("report_count", 0) + 1
+        if row["report_count"] >= AUTO_HIDE_REPORTS:
+            row["hidden"] = True
+        return True
+
+    async def list_reported(self, limit):
+        rows = [r for r in self.rows.values() if r.get("report_count") and not r.get("deleted_at")]
+        return [Comment.model_validate(r) for r in rows][:limit]
+
+    async def report_reasons(self, comment_ids):
+        out: dict = {}
+        for (cid, _), reason in self.reports.items():
+            if cid in comment_ids:
+                out.setdefault(cid, {}).setdefault(reason, 0)
+                out[cid][reason] += 1
+        return out
+
+    async def clear_reports(self, comment_id):
+        if comment_id not in self.rows:
+            return False
+        self.reports = {k: v for k, v in self.reports.items() if k[0] != comment_id}
+        self.rows[comment_id].update(report_count=0, hidden=False)
+        return True
 
 
 class FakeUsers:
@@ -260,3 +300,64 @@ def test_feed_window_is_30_days() -> None:
     from app.modules.comments import service as module
 
     assert timedelta(days=30) == module.TOP_FEED_WINDOW
+
+
+# ------------------------------------------------------------------ moderation
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("what the fuck", "what the f***"),
+        ("SHIT happens", "S*** happens"),
+        ("fucking great", "f****** great"),
+        ("a classic class act", "a classic class act"),  # no partial-word matches
+        ("Scunthorpe", "Scunthorpe"),
+    ],
+)
+def test_profanity_is_masked(text: str, expected: str) -> None:
+    assert mask_profanity(text) == expected
+
+
+def test_posted_text_is_masked() -> None:
+    assert body("this is shit").text == "this is s***"
+
+
+def make_users(n: int) -> list[User]:
+    return [make_user(f"u{i}") for i in range(n)]
+
+
+async def test_reports_are_once_per_user_and_hide_at_threshold(
+    service: CommentService, repo: FakeComments
+) -> None:
+    out = await service.create(ALICE, body())
+    cid = ObjectId(out.id)
+    report = CommentReportIn(reason=ReportReason.SPAM)
+
+    with pytest.raises(BadRequestError):
+        await service.report(ALICE, cid, report)  # not your own
+
+    await service.report(BOB, cid, report)
+    await service.report(BOB, cid, report)  # ignored
+    assert repo.rows[cid]["report_count"] == 1
+    [seen] = await service._present([await repo.get(cid)], BOB)
+    assert seen.reported_by_me
+
+    for user in make_users(AUTO_HIDE_REPORTS - 1):
+        await service.report(user, cid, report)
+    assert repo.rows[cid]["hidden"] is True
+
+
+async def test_admin_queue_and_dismiss(service: CommentService, repo: FakeComments) -> None:
+    out = await service.create(ALICE, body())
+    cid = ObjectId(out.id)
+    await service.report(BOB, cid, CommentReportIn(reason=ReportReason.HARASSMENT))
+
+    [queued] = await service.reported_queue(ADMIN, 10)
+    assert queued.report_count == 1 and queued.reasons == {"harassment": 1}
+    assert queued.author_id == str(ALICE.id)
+
+    await service.dismiss_reports(ADMIN, cid)
+    assert await service.reported_queue(ADMIN, 10) == []
+    with pytest.raises(NotFoundError):
+        await service.dismiss_reports(ADMIN, ObjectId())
