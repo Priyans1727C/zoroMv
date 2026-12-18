@@ -8,20 +8,23 @@ import SearchPage from "../features/shared/pages/Search";
 import Browse from "../features/shared/pages/Browse";
 import AuthPage from "../features/auth/pages/AuthPage";
 import LibraryPage from "../features/library/pages/LibraryPage";
+import ProfilePage from "../features/account/pages/ProfilePage";
+import SettingsPage from "../features/account/pages/SettingsPage";
+import AdminPage from "../features/admin/pages/AdminPage";
+import { usePreferencesSync } from "../features/account/hooks/usePreferences";
 import useHistorySync from "../features/shared/hooks/useHistorySync";
 import ComingSoonPage from "../features/shared/components/CommingSoon";
-import { Compass, User, Settings } from "lucide-react";
+import { Compass } from "lucide-react";
 
 const COMING_SOON_ROUTES = [
   { path: "/explore", title: "Explore", icon: Compass, description: "Discovery browsing is on the way." },
   { path: "/community", title: "Community", icon: Compass, description: "Community features are coming soon." },
-  { path: "/profile", title: "Profile", icon: User, description: "Profile pages are not live yet." },
-  { path: "/settings", title: "Settings", icon: Settings, description: "Settings are still being built." },
 ];
 
 
 function App() {
   useHistorySync();
+  usePreferencesSync();
 
   return (
      <Routes>
@@ -36,6 +39,9 @@ function App() {
         <Route path="/register" element={<AuthPage mode="register" />} />
         <Route path="/my-list" element={<LibraryPage key="watchlist" list="watchlist" />} />
         <Route path="/favourites" element={<LibraryPage key="favourites" list="favourites" />} />
+        <Route path="/profile" element={<ProfilePage />} />
+        <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/admin" element={<AdminPage />} />
         {COMING_SOON_ROUTES.map((route) => (
           <Route
             key={route.path}

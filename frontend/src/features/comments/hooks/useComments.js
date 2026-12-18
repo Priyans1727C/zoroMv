@@ -12,6 +12,7 @@ import {
   fetchRecentComments,
   fetchReplies,
   postComment,
+  reportComment,
   setLike,
 } from "../api/commentService";
 
@@ -119,5 +120,10 @@ export function useCommentActions({ mediaType, tmdbId, title }) {
       patchEverywhere(queryClient, id, (c) => ({ liked: !liked, likes: Math.max(c.likes + (liked ? -1 : 1), 0) })),
   });
 
-  return { post, edit, remove, like };
+  const report = useMutation({
+    mutationFn: ({ id, reason }) => reportComment(id, reason),
+    onSuccess: (_result, { id }) => patchEverywhere(queryClient, id, () => ({ reported: true })),
+  });
+
+  return { post, edit, remove, like, report };
 }

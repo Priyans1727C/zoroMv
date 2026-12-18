@@ -1,10 +1,7 @@
 import { use, useState } from "react";
 import { motion } from "framer-motion";
 import { Film, Star, Play, Plus, Check, Loader2, Eye } from "lucide-react";
-import { useMutation } from "@tanstack/react-query";
-import useAuth from "../../auth/hooks/useAuth";
-import { addToLibrary } from "../../library/api/libraryService";
-import { useRequireSignIn } from "../../library/hooks/useLibrary";
+import { useLibraryToggle } from "../../library/hooks/useLibrary";
 import { useNavigate,Link} from "react-router";
 import { LazyImage } from "./LazyLoading";
 
@@ -365,29 +362,28 @@ export function NumberedCard({ item, index = 0 }) {
 }
 
 
-/* ─── "+" on poster cards: add to My List (guests are sent to sign in) ─── */
+/* ─── "+" on poster cards: toggle My List (guests are sent to sign in) ─── */
 function QuickAddButton({ item }) {
-  const { isAuthenticated } = useAuth();
-  const requireSignIn = useRequireSignIn();
-  const add = useMutation({ mutationFn: () => addToLibrary("watchlist", item.type, item) });
   const canSave = item.type === "movie" || item.type === "tv";
+  const { inWatchlist, isSaving, error, toggle } = useLibraryToggle(item, canSave ? item.type : null);
 
   return (
     <button
       onClick={(event) => {
         event.preventDefault();
         event.stopPropagation();
-        if (!isAuthenticated) return requireSignIn();
-        if (canSave && !add.isSuccess) add.mutate();
+        if (canSave) toggle("watchlist");
       }}
-      disabled={add.isPending || !canSave}
-      aria-label={add.isSuccess ? "Added to My List" : "Add to My List"}
-      title={add.isError ? "Couldn't save. Try again." : add.isSuccess ? "In My List" : "Add to My List"}
+      disabled={isSaving || !canSave}
+      aria-pressed={inWatchlist}
+      aria-label={inWatchlist ? "Remove from My List" : "Add to My List"}
+      title={error ? "Couldn't save. Try again." : inWatchlist ? "In My List (click to remove)" : "Add to My List"}
+      data-testid="quick-add"
       className={`grid h-8 w-8 place-items-center rounded-full backdrop-blur-md transition-colors ${
-        add.isSuccess ? "bg-primary text-primary-foreground" : add.isError ? "bg-red-500/70 text-white" : "bg-white/10 text-white hover:bg-white/20"
+        inWatchlist ? "bg-primary text-primary-foreground" : error ? "bg-red-500/70 text-white" : "bg-white/10 text-white hover:bg-white/20"
       }`}
     >
-      {add.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : add.isSuccess ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+      {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : inWatchlist ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
     </button>
   );
 }

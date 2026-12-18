@@ -135,8 +135,9 @@ export function ServerSelector({
   servers,
   value,
   onChange,
+  defaultCategory = "sub",
 }) {
-  const [category, setCategory] = useState("sub");
+  const [category, setCategory] = useState(defaultCategory);
 
   // Only show servers of the selected category
   const filteredServers = useMemo(

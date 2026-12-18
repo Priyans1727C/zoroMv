@@ -66,6 +66,8 @@ export function refreshSession() {
   return refreshPromise;
 }
 
+const SESSION_CALLS = new Set(["/auth/login", "/auth/register", "/auth/refresh", "/auth/logout"]);
+
 api.interceptors.request.use((config) => {
   if (accessToken && !config.headers.Authorization) {
     config.headers.Authorization = `Bearer ${accessToken}`;
@@ -78,7 +80,9 @@ api.interceptors.response.use(
   async (error) => {
     const { config, response } = error;
     const sentToken = Boolean(config?.headers?.Authorization);
-    const isAuthCall = config?.url?.startsWith("/auth/");
+    // Calls that create or end a session; a 401 there is final. /auth/password and
+    // /auth/logout-all are ordinary signed-in calls and may refresh and retry.
+    const isAuthCall = SESSION_CALLS.has(config?.url);
 
     if (response?.status === 401 && sentToken && !isAuthCall && !config._retried) {
       config._retried = true;

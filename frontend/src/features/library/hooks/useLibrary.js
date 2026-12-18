@@ -12,7 +12,7 @@ import useAuth from "../../auth/hooks/useAuth";
 import {
   addToLibrary,
   fetchLibraryPage,
-  fetchLibraryStatus,
+  loadLibraryStatus,
   removeFromLibrary,
 } from "../api/libraryService";
 
@@ -55,7 +55,7 @@ export function useLibraryToggle(item, mediaType) {
 
   const status = useQuery({
     queryKey: key,
-    queryFn: () => fetchLibraryStatus(mediaType, id),
+    queryFn: () => loadLibraryStatus(mediaType, id), // batched with other cards on screen
     enabled: isAuthenticated && Boolean(id && mediaType),
     staleTime: 60_000,
   });
