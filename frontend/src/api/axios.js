@@ -1,12 +1,17 @@
-import axios from 'axios';
+/**
+ * TMDB requests go through the backend proxy (/api/v1/tmdb/*), which adds the API key,
+ * caches responses and returns TMDB's JSON unchanged. The key never reaches the browser.
+ */
+import axios from "axios";
+import { API_BASE_URL } from "./client";
 
-export const TMDB_IMAGE_BASE_URL = "https://image.tmdb.org/t/p/";
+export const TMDB_IMAGE_BASE_URL = `${API_BASE_URL}/images/`;
 
 const tmdbApi = axios.create({
-  baseURL: 'https://api.themoviedb.org/3/',
+  baseURL: `${API_BASE_URL}/tmdb`,
+  timeout: 15_000,
   params: {
-    api_key: import.meta.env.VITE_TMDB_API_KEY, // Always use .env
-    language: 'en-US',
+    language: "en-US",
   },
 });
 

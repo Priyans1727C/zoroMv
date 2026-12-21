@@ -8,9 +8,24 @@ import { ReactQueryDevtools } from '@tanstack/react-query-devtools'
 import App from './routes/App.jsx'
 import './index.css'
 import { store } from './app/store.js';
+import { restoreSession } from './features/auth/api/authService';
 
 
-const queryClient = new QueryClient()
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      // Don't hammer the API on 4xx (bad id, signed out); retry network/5xx once.
+      retry: (failureCount, error) => {
+        const status = error?.response?.status
+        return status && status < 500 ? false : failureCount < 1
+      },
+      refetchOnWindowFocus: false,
+    },
+  },
+})
+
+// Restore a signed-in session from the refresh cookie (guests skip this).
+restoreSession()
 
 createRoot(document.getElementById('root')).render(
   <BrowserRouter>
@@ -19,7 +34,7 @@ createRoot(document.getElementById('root')).render(
       <Provider store={store}>
         <App />
       </Provider>
-      <ReactQueryDevtools initialIsOpen={false} />
+      {import.meta.env.DEV && <ReactQueryDevtools initialIsOpen={false} />}
      </QueryClientProvider>
     </StrictMode>
   </BrowserRouter>
