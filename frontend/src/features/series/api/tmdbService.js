@@ -6,7 +6,7 @@ export const fetchTrendingSeries = async (page=1,time_window="day") => {
 };
 
 export const fetchCategoriesSeries = async (category="popular",page=1) => {
-    const {data} = await tmdbApi.get(`/tv/${category}`,{parms:{page:page}});
+    const {data} = await tmdbApi.get(`/tv/${category}`,{params:{page:page}});
     return data.results;
 };
 
