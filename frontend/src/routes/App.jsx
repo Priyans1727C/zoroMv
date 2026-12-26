@@ -1,3 +1,4 @@
+import { Suspense, lazy } from "react";
 import { Routes, Route } from "react-router";
 import MainLayout from "../layouts/MainLayout";
 import Home from "../features/home/Home";
@@ -17,13 +18,16 @@ import WelcomePage from "../features/auth/pages/WelcomePage";
 import LibraryPage from "../features/library/pages/LibraryPage";
 import ProfilePage from "../features/account/pages/ProfilePage";
 import SettingsPage from "../features/account/pages/SettingsPage";
-import AdminPage from "../features/admin/pages/AdminPage";
 import { usePreferencesSync } from "../features/account/hooks/usePreferences";
 import useHistorySync from "../features/shared/hooks/useHistorySync";
 import ExplorePage from "../features/discover/pages/ExplorePage";
 import CommunityPage from "../features/community/pages/CommunityPage";
 import ContinueWatchingPage from "../features/history/pages/ContinueWatchingPage";
+import NotificationsPage from "../features/notifications/pages/NotificationsPage";
 import NotFoundPage from "../pages/NotFoundPage";
+
+// Few people ever open it, so nobody else downloads it.
+const AdminPage = lazy(() => import("../features/admin/pages/AdminPage"));
 
 function App() {
   useHistorySync();
@@ -46,7 +50,8 @@ function App() {
           <Route path="/continue-watching" element={<ContinueWatchingPage />} />
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/settings" element={<SettingsPage />} />
-          <Route path="/admin" element={<AdminPage />} />
+          <Route path="/notifications" element={<NotificationsPage />} />
+          <Route path="/admin" element={<Suspense fallback={null}><AdminPage /></Suspense>} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Route>

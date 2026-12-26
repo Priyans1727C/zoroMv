@@ -1,13 +1,16 @@
 import { initializeApp } from "firebase/app";
 
-// These values identify the project; they are not secrets. Access is controlled by the
-// authorized domains and sign-in methods in the Firebase console.
+// Set in .env (see .env.example). These values identify the project and are visible in the
+// browser, so they are not secrets. Access is controlled by the authorized domains and
+// sign-in methods in the Firebase console.
+const env = import.meta.env;
+
 export const firebaseApp = initializeApp({
-  apiKey: "AIzaSyD1By59fsuFb35nfY0VYNW9S9tRzwp3noc",
-  authDomain: "zoromv.firebaseapp.com",
-  projectId: "zoromv",
-  storageBucket: "zoromv.firebasestorage.app",
-  messagingSenderId: "823266778935",
-  appId: "1:823266778935:web:f9238aea1bca30336984b2",
-  measurementId: "G-T8093QKZ60",
+  apiKey: env.VITE_FIREBASE_API_KEY,
+  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: env.VITE_FIREBASE_PROJECT_ID,
+  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  appId: env.VITE_FIREBASE_APP_ID,
+  measurementId: env.VITE_FIREBASE_MEASUREMENT_ID,
 });

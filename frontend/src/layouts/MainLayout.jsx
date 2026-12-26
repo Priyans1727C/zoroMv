@@ -5,6 +5,7 @@ import TopBar from "./components/Topbar";
 import MobileNav from "./components/MobileNav";
 import Sidebar from "./components/Sidebar";
 import Footer from "./components/Footer";
+import ErrorBoundary from "./components/ErrorBoundary";
 
 
 export default function MainLayout() {
@@ -49,7 +50,9 @@ export default function MainLayout() {
             transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
             className="min-h-0 flex-1"
           >
-            <Outlet />
+            <ErrorBoundary>
+              <Outlet />
+            </ErrorBoundary>
           </motion.div>
 
           <Footer />

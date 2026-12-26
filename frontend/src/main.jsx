@@ -7,6 +7,7 @@ import { ReactQueryDevtools } from '@tanstack/react-query-devtools'
 
 import App from './routes/App.jsx'
 import './index.css'
+import ErrorBoundary from './layouts/components/ErrorBoundary'
 import { store } from './app/store.js';
 import { restoreSession } from './features/auth/api/authService';
 
@@ -37,7 +38,9 @@ createRoot(document.getElementById('root')).render(
     <StrictMode>
       <QueryClientProvider client={queryClient}>
       <Provider store={store}>
-        <App />
+        <ErrorBoundary>
+          <App />
+        </ErrorBoundary>
       </Provider>
       {import.meta.env.DEV && <ReactQueryDevtools initialIsOpen={false} />}
      </QueryClientProvider>

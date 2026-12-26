@@ -1,9 +1,10 @@
 import { useMemo } from "react";
 import { motion } from "framer-motion";
 import { Link, useLocation, useNavigate } from "react-router";
-import { Home, Clock, Compass, Heart, User, Settings, Play, ListPlus, MessagesSquare } from "lucide-react";
+import { Home, Clock, Compass, Heart, User, Settings, Play, ListPlus, MessagesSquare, ShieldCheck } from "lucide-react";
 import Logo from "./Logo";
 import { LazyImage } from "./Skeleton";
+import useAuth from "../../features/auth/hooks/useAuth";
 import useContinueWatching from "../../features/shared/hooks/usePlayer";
 
 
@@ -25,11 +26,17 @@ const NAV_ACCOUNT = [
   { key: "settings", label: "Settings", icon: Settings, path: "/settings" },
 ];
 
+const NAV_ADMIN = { key: "admin", label: "Admin", icon: ShieldCheck, path: "/admin" };
+
+/** The account links, plus Admin for admins. */
+const accountNav = (user) => (user?.role === "admin" ? [...NAV_ACCOUNT, NAV_ADMIN] : NAV_ACCOUNT);
+
 export default function Sidebar() {
+  const { user } = useAuth();
   const location = useLocation();
 
   const activeKey = useMemo(() => {
-    const allItems = [...NAV_MAIN, ...NAV_LIBRARY, ...NAV_ACCOUNT];
+    const allItems = [...NAV_MAIN, ...NAV_LIBRARY, ...NAV_ACCOUNT, NAV_ADMIN];
     // The lists behind "See all" and search results belong to Explore.
     if (/^\/(browse|search)(\/|$)/.test(location.pathname)) return "explore";
     return allItems.find((item) => item.path === location.pathname)?.key;
@@ -67,7 +74,7 @@ export default function Sidebar() {
       <div className="mx-2 my-4 h-px bg-border" />
 
       <nav aria-label="Account" className="flex flex-col gap-1">
-        {NAV_ACCOUNT.map((item) => (
+        {accountNav(user).map((item) => (
           <NavButton key={item.key} item={item} isActive={item.key === activeKey} />
         ))}
       </nav>
@@ -130,4 +137,4 @@ function NavButton({ item, isActive }) {
   );
 }
 
-export { NAV_MAIN, NAV_LIBRARY, NAV_ACCOUNT };
+export { NAV_MAIN, NAV_LIBRARY, accountNav };

@@ -84,7 +84,8 @@ function ProfileForm({ user }) {
       </label>
       <label className="block space-y-1.5">
         <span className="text-sm font-medium">Picture link (optional)</span>
-        <input className={field} value={form.avatarUrl} onChange={update("avatarUrl")} placeholder="https://…" name="avatar_url" />
+        <input className={field} value={form.avatarUrl} onChange={update("avatarUrl")} type="url" inputMode="url" placeholder="https://…" name="avatar_url" aria-describedby="avatar-hint" />
+        <span id="avatar-hint" className="block text-xs text-muted-foreground">A direct link to a PNG, JPG, WebP, GIF or AVIF image.</span>
       </label>
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="block space-y-1.5">

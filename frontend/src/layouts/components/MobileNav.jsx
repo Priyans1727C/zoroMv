@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Link, useLocation, useNavigate } from "react-router";
-import { Search, X, ChevronRight, Menu, Loader2, LogIn, LogOut, Settings } from "lucide-react";
-import { NAV_MAIN, NAV_LIBRARY, NAV_ACCOUNT } from "./Sidebar";
+import { Search, X, ChevronRight, Menu, Loader2, LogIn, LogOut, Settings, Bell } from "lucide-react";
+import { NAV_MAIN, NAV_LIBRARY, accountNav } from "./Sidebar";
 import { PosterSkeleton } from "./Skeleton";
 
 import { useSearchHome } from "../../features/home/hooks/useHome";
@@ -11,6 +11,7 @@ import { handleOf, nameOf } from "../../features/account/profile";
 import Logo, { LogoMark } from "./Logo";
 import Avatar from "./Avatar";
 import useSignOut from "../../features/auth/hooks/useSignOut";
+import useNotifications from "../../features/notifications/hooks/useNotifications";
 import useAuth from "../../features/auth/hooks/useAuth";
 
 /** Bottom of the drawer: "Sign in" for guests, the account and sign-out when signed in. */
@@ -78,8 +79,13 @@ function useDebounce(value, ms = 300) {
   return d;
 }
 
+// The phone header has no bell, so the drawer links to the page.
+const NAV_NOTIFICATIONS = { key: "notifications", label: "Notifications", icon: Bell, path: "/notifications" };
+
 /* ── Main ── */
 export default function MobileNav({ open, onToggle, onClose }) {
+  const { user } = useAuth();
+  const { unreadCount } = useNotifications();
   const [searchOpen, setSearchOpen] = useState(false);
   const [raw, setRaw] = useState("");
   const [size, setSize] = useState({ w: 320, h: 180 });
@@ -140,8 +146,7 @@ export default function MobileNav({ open, onToggle, onClose }) {
     const q = raw.trim();
     if (!q) return;
     setSearchOpen(false);
-    // Updated routing logic to use standard encodeURIComponent
-    navigate(`browse/search_all?search_query=${encodeURIComponent(q)}`);
+    navigate(`/search?q=${encodeURIComponent(q)}`);
   };
 
   const clip = useMemo(() => panelPath(size.w, size.h), [size]);
@@ -290,11 +295,12 @@ export default function MobileNav({ open, onToggle, onClose }) {
                 <button onClick={onClose} aria-label="Close" className="rounded-xl p-2 hover:bg-white/5"><X className="h-5 w-5" /></button>
               </div>
               <nav className="mt-8 flex flex-1 flex-col gap-1 overflow-y-auto">
-                {[...NAV_MAIN, "divider", ...NAV_LIBRARY, "divider", ...NAV_ACCOUNT].map((item, i) =>
+                {[...NAV_MAIN, NAV_NOTIFICATIONS, "divider", ...NAV_LIBRARY, "divider", ...accountNav(user)].map((item, i) =>
                   item === "divider" ? <div key={i} className="mx-2 my-3 h-px shrink-0 bg-border" />
                     : <Link key={item.key} to={item.path} onClick={onClose}>
                       <div className={`flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-medium transition-colors ${location.pathname === item.path ? "bg-primary/10 text-primary ring-1 ring-primary/30" : "text-foreground/80 hover:bg-white/5 hover:text-foreground"}`}>
                         <item.icon className="h-5 w-5" />{item.label}
+                        {item === NAV_NOTIFICATIONS && unreadCount > 0 && <span className="ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1 text-[11px] font-bold text-primary-foreground">{unreadCount}</span>}
                       </div>
                     </Link>
                 )}

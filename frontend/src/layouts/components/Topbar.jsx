@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState, useMemo } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
-import { Bell, CheckCheck, ChevronDown, ChevronRight, Loader2, Search, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Loader2, Search, X } from "lucide-react";
 import { PosterSkeleton } from "./Skeleton";
 // import { useSearchResults } from "../hooks/useSearch";
 
-import { applyPersonFilter, NOTIFICATION_TYPE_CONFIG, INITIAL_NOTIFICATIONS } from "./topbarHelper";
+import { applyPersonFilter } from "./topbarHelper";
 import { useSearchHome } from "../../features/home/hooks/useHome";
 import { exploreUrl } from "../../features/discover/exploreFilters";
+import useDismissOnOutsideClick from "../hooks/useDismissOnOutsideClick";
+import NotificationBell from "./NotificationBell";
 import UserMenu from "./UserMenu";
 
 
@@ -32,27 +34,6 @@ function categoryFromUrl(pathname, params) {
 }
 const SPRING_TRANSITION = { type: "spring", stiffness: 420, damping: 32, mass: 0.7 };
 const STAGGER_DELAY_MS = 35;
-const NOTIFICATIONS_READ_KEY = "zoromv_notifications_read";
-
-
-
-
-
-
-
-
-/* ── Hooks ── */
-function useDismissOnOutsideClick(elementRef, onDismiss, isActive) {
-  useEffect(() => {
-    if (!isActive) return;
-    const handlePointerDown = (event) => { if (elementRef.current && !elementRef.current.contains(event.target)) onDismiss(); };
-    const handleKeyDown = (event) => { if (event.key === "Escape") onDismiss(); };
-    document.addEventListener("mousedown", handlePointerDown);
-    document.addEventListener("touchstart", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => { document.removeEventListener("mousedown", handlePointerDown); document.removeEventListener("touchstart", handlePointerDown); document.removeEventListener("keydown", handleKeyDown); };
-  }, [elementRef, onDismiss, isActive]);
-}
 
 
 
@@ -77,15 +58,7 @@ export default function TopBar() {
   
   
   
-  const [isNotificationOpen, setIsNotificationOpen] = useState(false);
-  const [notifications, setNotifications] = useState(() =>
-    localStorage.getItem(NOTIFICATIONS_READ_KEY) ? INITIAL_NOTIFICATIONS.map((n) => ({ ...n, isUnread: false })) : INITIAL_NOTIFICATIONS);
-  useEffect(() => {
-    if (notifications.every((n) => !n.isUnread)) localStorage.setItem(NOTIFICATIONS_READ_KEY, "1");
-  }, [notifications]);
-  const unreadCount = notifications.filter((notification) => notification.isUnread).length;
-  
-  const searchContainerRef = useRef(null), notificationContainerRef = useRef(null), searchInputRef = useRef(null);
+  const searchContainerRef = useRef(null), searchInputRef = useRef(null);
 
 
 
@@ -110,7 +83,6 @@ export default function TopBar() {
   }, [searchQuery]);
 
   useDismissOnOutsideClick(searchContainerRef, () => setIsInputFocused(false), isSearchResultsOpen);
-  useDismissOnOutsideClick(notificationContainerRef, () => setIsNotificationOpen(false), isNotificationOpen);
 
 
 
@@ -174,24 +146,7 @@ export default function TopBar() {
         </AnimatePresence>
       </div>
 
-      {/* Notifications */}
-      <div ref={notificationContainerRef} className="relative shrink-0">
-        <IconButtonPill onClick={() => { setIsNotificationOpen(!isNotificationOpen); }} isActive={isNotificationOpen} label="Notifications">
-          <motion.span animate={{ rotate: isNotificationOpen ? [0, -12, 10, 0] : 0 }} transition={{ duration: 0.4 }}><Bell className="h-4 w-4" /></motion.span>
-          {unreadCount > 0 && <span className="absolute -right-0.5 -top-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground ring-2 ring-background">{unreadCount}</span>}
-        </IconButtonPill>
-        <AnimatePresence>
-          {isNotificationOpen && (
-            <motion.div initial={{ opacity: 0, y: -8, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -6, scale: 0.98 }} transition={SPRING_TRANSITION} style={{ transformOrigin: "top right" }} className="glass-panel bg-none! bg-surface! absolute right-0 top-14 z-50 w-[min(90vw,400px)] overflow-hidden rounded-3xl shadow-[0_22px_45px_rgba(0,0,0,0.55)]">
-              <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
-                <div className="flex items-center gap-2"><p className="text-sm font-semibold">Notifications</p>{unreadCount > 0 && <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-bold text-primary ring-1 ring-primary/30">{unreadCount} new</span>}</div>
-                <button onClick={() => setNotifications((prevNotifications) => prevNotifications.map((notif) => ({ ...notif, isUnread: false })))} disabled={!unreadCount} className="flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-medium text-primary hover:bg-primary/10 disabled:text-muted-foreground"><CheckCheck className="h-3.5 w-3.5" />Read all</button>
-              </div>
-              <div className="scroll-hide max-h-[min(420px,60vh)] overflow-y-auto p-2.5"><div className="flex flex-col gap-1">{notifications.map((notification) => <NotificationRow key={notification.id} notification={notification} onMarkAsRead={() => setNotifications((prevNotifications) => prevNotifications.map((item) => item.id === notification.id ? { ...item, isUnread: false } : item))} />)}</div></div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
+      <NotificationBell />
 
 
       {/* Profile */}
@@ -254,31 +209,3 @@ function SearchEmptyState() {
 function SearchResultsSkeleton() {
   return <div className="flex flex-col gap-1">{[0, 1, 2, 3].map((index) => <div key={index} className="flex items-center gap-3 rounded-2xl p-2"><PosterSkeleton className="h-14 w-10 shrink-0 rounded-lg" /><div className="flex min-w-0 flex-1 flex-col gap-2"><span className="shimmer h-3.5 w-2/3 rounded-full bg-surface-2" /><span className="shimmer h-2.5 w-1/3 rounded-full bg-surface-2" /></div></div>)}</div>;
 }
-
-
-
-
-function IconButtonPill({ onClick, isActive, label, children }) {
-  return (
-    <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} onClick={onClick} aria-label={label}
-      className={`glass-panel relative grid h-12 w-12 place-items-center rounded-full transition-shadow ${isActive ? "ring-1 ring-primary/30" : ""}`}>
-      {children}
-    </motion.button>
-  );
-}
-
-function NotificationRow({ notification, onMarkAsRead }) {
-  const config = NOTIFICATION_TYPE_CONFIG[notification.type] ?? NOTIFICATION_TYPE_CONFIG.system;
-  const NotificationIcon = config.icon;
-  return (
-    <motion.button initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.2 }} onClick={onMarkAsRead}
-      className={`group/n flex w-full items-start gap-3 rounded-2xl p-2.5 text-left hover:bg-white/10 ${notification.isUnread ? "bg-primary/5" : ""}`}>
-     <div className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${config.iconClassName}`}><NotificationIcon className="h-4 w-4" /></div>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2"><p className="truncate text-sm font-semibold">{notification.title}</p>{notification.isUnread && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />}</div>
-        <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{notification.message}</p>
-      </div>
-    </motion.button>
-  );
-}
-

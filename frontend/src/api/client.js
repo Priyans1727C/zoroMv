@@ -78,7 +78,7 @@ export function apiErrorMessage(error, fallback = "Something went wrong. Please 
   const body = error?.response?.data?.error;
   if (!body) return error?.response ? fallback : "Can't reach the server. Check your connection.";
   const fieldErrors = Array.isArray(body.details) ? body.details : [];
-  if (body.code === "validation_error" && fieldErrors.length) {
+  if (fieldErrors.length) {
     return fieldErrors
       .map((d) => {
         const field = String(d.field ?? "").split(".").pop().replace(/_/g, " ");
