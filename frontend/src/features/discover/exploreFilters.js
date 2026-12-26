@@ -8,7 +8,10 @@ const toOptions = (ids) =>
   ids.map((id) => ({ value: String(id), label: GENRES[id] })).sort((a, b) => a.label.localeCompare(b.label));
 
 /** TMDB uses different genre ids for movies and series. */
-export const GENRE_OPTIONS = { movie: toOptions([...SHARED, ...MOVIE]), tv: toOptions([...SHARED, ...TV]) };
+const MOVIE_GENRES = toOptions([...SHARED, ...MOVIE]);
+/** "all" (search only) offers the movie genres; `matchesFilters` finds the series equivalent. */
+export const GENRE_OPTIONS = { movie: MOVIE_GENRES, tv: toOptions([...SHARED, ...TV]), all: MOVIE_GENRES };
+const SERIES_GENRE = { 28: 10759, 12: 10759, 14: 10765, 878: 10765, 10752: 10768 };
 
 const thisYear = new Date().getFullYear();
 
@@ -92,4 +95,56 @@ export function toDiscoverParams({ type, genre, sort, year, rating, lang }) {
     ...(minVotes && { "vote_count.gte": minVotes }),
     ...(sort === "newest" && { [`${date}.lte`]: new Date().toISOString().slice(0, 10) }),
   };
+}
+
+/* ── Search ──
+   TMDB's search only understands the words, the type and (for one type) the year,
+   so the rest is checked here against the results. */
+
+export const SEARCH_SORT = {
+  ...FILTERS.find((filter) => filter.key === "sort"),
+  options: [
+    { value: "", label: "Best match" },
+    { value: "rating", label: "Highest rated" },
+    { value: "newest", label: "Newest" },
+    { value: "oldest", label: "Oldest" },
+  ],
+};
+
+/** Search filters from the URL; `type` is "all", "movie" or "tv". */
+export function readSearchFilters(searchParams) {
+  const type = ["movie", "tv"].find((t) => t === searchParams.get("type")) ?? "all";
+  const filters = { type, genre: allowed(GENRE_OPTIONS[type], searchParams.get("genre")) };
+  for (const { key, options } of FILTERS) filters[key] = allowed(options, searchParams.get(key) ?? "");
+  return filters;
+}
+
+export function searchUrl(q, { type, ...filters } = {}) {
+  const params = { q, type: type === "all" ? "" : type, ...filters };
+  return `/search?${new URLSearchParams(Object.entries(params).filter(([, value]) => value))}`;
+}
+
+const MIN_VOTES = 10; // a 10/10 from one person isn't a rating
+
+export function matchesFilters(item, { genre, year, rating, lang }) {
+  if (genre) {
+    const wanted = item.type === "tv" ? [Number(genre), SERIES_GENRE[genre]] : [Number(genre)];
+    if (!item.genresIds?.some((id) => wanted.includes(id))) return false;
+  }
+  if (year && item.year !== year) return false;
+  if (rating && !(item.voteCount >= MIN_VOTES && Number(item.rating) >= Number(rating))) return false;
+  return !lang || item.language === lang;
+}
+
+const score = (item) => (item.voteCount >= MIN_VOTES ? Number(item.rating) : 0);
+
+/** Sorted copy. Titles without a date go last either way. */
+export function sortTitles(items, sort) {
+  if (sort === "rating") return [...items].sort((a, b) => score(b) - score(a));
+  if (sort !== "newest" && sort !== "oldest") return items;
+  const direction = sort === "newest" ? -1 : 1;
+  return [...items].sort((a, b) => {
+    if (!a.releaseDate || !b.releaseDate) return Number(!a.releaseDate) - Number(!b.releaseDate);
+    return direction * a.releaseDate.localeCompare(b.releaseDate);
+  });
 }
