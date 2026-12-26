@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
+import { Link } from "react-router";
 import { useEffect, useRef, useState } from "react";
 import { fade, EASE } from "./PlayerSections";
 
@@ -481,7 +482,29 @@ const SORTS = [
   { key: "top", label: "Top" },
 ];
 
-export function CommentsSection({ mediaType, tmdbId, title } = {}) {
+/** Titles beside the comments on the watch page. */
+function SimilarList({ items }) {
+  return (
+    <aside className="hidden w-[270px] shrink-0 border-l border-white/5 pl-6 lg:block">
+      <h2 className="text-lg font-bold tracking-tight">More like this</h2>
+      <ul className="mt-3 -mx-2">
+        {items.map((item) => (
+          <li key={item.id}>
+            <Link to={`/find/${item.type}/${item.id}`} className="group flex items-center gap-3 rounded-2xl p-2 outline-none transition-colors hover:bg-white/5 focus-visible:ring-2 focus-visible:ring-primary/70">
+              <img src={item.posterUrl} alt="" loading="lazy" className="aspect-[2/3] w-14 shrink-0 rounded-lg object-cover" />
+              <span className="min-w-0">
+                <span className="line-clamp-2 text-sm font-semibold leading-snug group-hover:text-primary">{item.title}</span>
+                <span className="mt-1 block truncate text-xs text-muted-foreground">{[item.year, item.genres[0]].filter(Boolean).join(" · ")}</span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </aside>
+  );
+}
+
+export function CommentsSection({ mediaType, tmdbId, title, similar } = {}) {
   const { user, isAuthenticated } = useAuth();
   const requireSignIn = useRequireSignIn();
   const requireAuth = (action) => (isAuthenticated ? action() : requireSignIn());
@@ -536,34 +559,45 @@ export function CommentsSection({ mediaType, tmdbId, title } = {}) {
   const canSubmit = text.trim().length > 0 && !actions.post.isPending;
 
   return (
-    <motion.div {...fade(0.18)} className="glass-panel rounded-2xl p-3 sm:p-5">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-stretch sm:gap-5">
+    <motion.div {...fade(0.18)} className="glass-panel rounded-3xl p-4 sm:p-8">
+      <div className="flex gap-6">
 
         {/* ════════════ LEFT — comment panel ════════════ */}
-        <div className="flex w-full flex-col sm:w-[78%]">
+        <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex flex-col bg-transparent">
 
             {/* ── A: Leave Your Comment ── */}
             <div className="pb-4 sm:pb-5">
-              <div className="flex items-center gap-2 mb-4">
-                <div className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-primary/15 text-primary">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M12 20h9" /><path d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4L16.5 3.5z" />
-                  </svg>
-                </div>
-                <h3 className="text-sm font-semibold tracking-tight">Leave Your Comment</h3>
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <h2 className="text-lg font-bold tracking-tight sm:text-xl">Comments</h2>
+                {comments.length > 1 && (
+                  <div className="flex gap-1" role="group" aria-label="Sort comments">
+                    {SORTS.map((s) => (
+                      <button
+                        key={s.key}
+                        onClick={() => setSort(s.key)}
+                        aria-pressed={sort === s.key}
+                        className={`min-h-8 rounded-full px-3 text-xs font-semibold transition-colors ${
+                          sort === s.key ? "bg-primary/15 text-primary" : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        {s.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {!isAuthenticated ? (
-                <div className="flex flex-col items-start gap-3 rounded-lg border border-dashed border-white/10 bg-white/[0.02] px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
-                  <p className="text-xs text-muted-foreground">
-                    Sign in to comment, reply and like. Reading is open to everyone.
+                <div className="flex flex-col items-start gap-3 rounded-2xl bg-white/[0.04] px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-sm text-muted-foreground">
+                    Sign in to comment, reply and like.
                   </p>
                   <button
                     onClick={requireSignIn}
-                    className="shrink-0 rounded-full bg-primary px-5 py-1.5 text-xs font-bold text-primary-foreground"
+                    className="min-h-10 shrink-0 rounded-full bg-primary px-5 text-sm font-semibold text-black outline-none focus-visible:ring-2 focus-visible:ring-primary/70"
                   >
-                    Sign in to comment
+                    Sign in
                   </button>
                 </div>
               ) : (
@@ -622,58 +656,25 @@ export function CommentsSection({ mediaType, tmdbId, title } = {}) {
               )}
             </div>
 
-            {/* ── divider with inline label ── */}
-            <div className="flex items-center gap-3">
-              <div className="h-px flex-1 bg-white/5" />
-              <div className="flex shrink-0 items-center gap-1.5">
-                <div className="grid h-6 w-6 place-items-center rounded-md bg-primary/10 text-primary">
-                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" />
-                  </svg>
-                </div>
-                <span className="text-[11px] font-semibold text-muted-foreground">Comments Feed</span>
-              </div>
-              <div className="h-px flex-1 bg-white/5" />
-            </div>
-
-            {/* ── B: Comments Feed — fixed-height scrollable, loads more on scroll ── */}
-            <div className="flex flex-col">
-              <div className="flex items-center justify-end gap-1 pt-3 pb-1">
-                {SORTS.map((s) => (
-                  <button
-                    key={s.key}
-                    onClick={() => setSort(s.key)}
-                    aria-pressed={sort === s.key}
-                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
-                      sort === s.key ? "bg-primary/15 text-primary" : "text-muted-foreground/60 hover:text-foreground"
-                    }`}
-                  >
-                    {s.label}
-                  </button>
-                ))}
-              </div>
-
+            {/* ── Feed: grows with its comments, then scrolls and loads more ── */}
+            <div className="flex flex-col border-t border-white/5 pt-3">
               <div
                 ref={feedRef}
                 onScroll={handleFeedScroll}
-                className="scroll-hide h-[420px] overflow-y-auto"
+                className="scroll-hide max-h-[620px] overflow-y-auto"
                 style={{ scrollBehavior: "smooth" }}
               >
                 {query.isLoading ? (
-                  <div className="flex h-full items-center justify-center text-muted-foreground"><Spinner size={18} /></div>
+                  <div className="flex items-center justify-center py-16 text-muted-foreground"><Spinner size={18} /></div>
                 ) : query.isError ? (
-                  <div className="flex h-full items-center justify-center px-6 text-center text-xs text-red-300">
+                  <div className="px-6 py-16 text-center text-sm text-red-300">
                     {apiErrorMessage(query.error, "Couldn't load comments.")}
                   </div>
                 ) : comments.length === 0 ? (
-                  <div className="flex h-full flex-col items-center justify-center gap-2 text-muted-foreground">
-                    <div className="grid h-12 w-12 place-items-center rounded-full border border-dashed border-white/10 bg-white/[0.02]">
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="opacity-50">
-                        <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" />
-                      </svg>
-                    </div>
-                    <span className="text-xs font-medium">No comments yet</span>
-                    <span className="text-[11px] text-muted-foreground/50">Be the first to share your thoughts</span>
+                  <div className="flex flex-col items-center gap-1 pb-2 pt-6 text-center">
+                    <img src="/assets/cute.webp" alt="" loading="lazy" className="h-40 w-auto" />
+                    <p className="mt-3 font-semibold">No comments yet</p>
+                    <p className="text-sm text-muted-foreground">Seen it? Say what you thought.</p>
                   </div>
                 ) : (
                   <motion.div layout className="flex flex-col">
@@ -692,33 +693,11 @@ export function CommentsSection({ mediaType, tmdbId, title } = {}) {
                 )}
               </div>
 
-              <div className="pointer-events-none -mt-6 h-6 rounded-b-xl bg-gradient-to-t from-[oklch(0.22_0.006_240/0.9)] to-transparent" />
             </div>
           </div>
         </div>
 
-        {/* ════════════ RIGHT COLUMN (unchanged) ════════════ */}
-        <div className="hidden w-full flex-col sm:flex sm:w-[22%]">
-          <section className="mb-4 flex flex-1 flex-col items-center justify-center rounded-xl border border-white/5 bg-white/[0.02] p-4">
-            <h3 className="mb-4 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Future Section</h3>
-            <div className="flex flex-col items-center gap-2 text-muted-foreground">
-              <div className="grid h-8 w-8 place-items-center rounded-full border border-dashed border-white/10 bg-white/[0.02]">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="opacity-40">
-                  <rect x="3" y="3" width="18" height="18" rx="2" ry="2" /><line x1="12" y1="8" x2="12" y2="16" /><line x1="8" y1="12" x2="16" y2="12" />
-                </svg>
-              </div>
-              <span className="text-[11px] font-medium">Coming Soon</span>
-            </div>
-          </section>
-
-          <section className="relative w-full shrink-0" style={{ aspectRatio: "1 / 1" }}>
-            <img
-              src="https://plain-eeur-prod-public.komododecks.com/202607/22/VHE3woxN7LfFXoXHSLSb/image.png"
-              alt="Character Artwork"
-              className="absolute inset-0 h-full w-full object-contain"
-            />
-          </section>
-        </div>
+        {similar?.length > 0 && <SimilarList items={similar.slice(0, 5)} />}
       </div>
     </motion.div>
   );

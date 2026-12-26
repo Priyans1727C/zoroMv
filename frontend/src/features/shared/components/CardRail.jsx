@@ -2,7 +2,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { motion } from "framer-motion";
 import { ChevronLeft, ChevronRight, ArrowRight } from "lucide-react";
-import { ContinueCard, PosterCard, NumberedCard } from "./MediaCards";
+import { ContinueCard, NumberedCard } from "./MediaCards";
+import { TitleCard } from "./page/TitleGrid";
+
+const PosterCard = ({ item }) => (
+  <div className="w-[150px] sm:w-[180px] lg:w-[208px]">
+    <TitleCard item={item} />
+  </div>
+);
 
 const CARD_VARIANT_MAP = {
   continue: ContinueCard,
@@ -15,7 +22,7 @@ export default function CardRail({
   icon: Icon,
   items,
   cardVariant,
-  seeAllHref = "#",
+  seeAllHref,
   delay = 0,
 }) {
   const railRef = useRef(null);
@@ -77,6 +84,7 @@ export default function CardRail({
               whileHover={{ scale: 1.1 }}
               whileTap={{ scale: 0.9 }}
               onClick={() => scroll(-1)}
+              aria-label={`Scroll ${title} back`}
               className={`grid h-8 w-8 place-items-center rounded-full border transition-all ${canScrollLeft
                   ? "border-white/15 bg-white/5 text-foreground hover:bg-white/10"
                   : "border-white/5 bg-transparent text-white/20 cursor-default"
@@ -89,6 +97,7 @@ export default function CardRail({
               whileHover={{ scale: 1.1 }}
               whileTap={{ scale: 0.9 }}
               onClick={() => scroll(1)}
+              aria-label={`Scroll ${title} forward`}
               className={`grid h-8 w-8 place-items-center rounded-full border transition-all ${canScrollRight
                   ? "border-white/15 bg-white/5 text-foreground hover:bg-white/10"
                   : "border-white/5 bg-transparent text-white/20 cursor-default"
@@ -99,23 +108,23 @@ export default function CardRail({
             </motion.button>
           </div>
 
-          <Link
+          {seeAllHref && <Link
             to={seeAllHref}
             className="group/link flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-foreground/80 backdrop-blur-md transition-all hover:border-primary/40 hover:bg-primary/10 hover:text-primary"
           >
             See all
             <ArrowRight className="h-3 w-3 transition-transform group-hover/link:translate-x-0.5" />
-          </Link>
+          </Link>}
         </div>
       </div>
 
       <div className="relative">
         <div
-          className={`pointer-events-none absolute inset-y-0 left-0 z-10 w-8 bg-gradient-to-r from-background to-transparent transition-opacity duration-300 sm:w-12 ${canScrollLeft ? "opacity-100" : "opacity-0"
+          className={`pointer-events-none absolute inset-y-0 -left-3 z-10 w-10 bg-gradient-to-r from-background to-transparent transition-opacity duration-300 sm:-left-2 sm:w-14 ${canScrollLeft ? "opacity-100" : "opacity-0"
             }`}
         />
         <div
-          className={`pointer-events-none absolute inset-y-0 right-0 z-10 w-8 bg-gradient-to-l from-background to-transparent transition-opacity duration-300 sm:w-12 ${canScrollRight ? "opacity-100" : "opacity-0"
+          className={`pointer-events-none absolute inset-y-0 -right-3 z-10 w-10 bg-gradient-to-l from-background to-transparent transition-opacity duration-300 sm:-right-2 sm:w-14 ${canScrollRight ? "opacity-100" : "opacity-0"
             }`}
         />
 
@@ -125,7 +134,7 @@ export default function CardRail({
           style={{ scrollPaddingLeft: "12px", scrollPaddingRight: "12px" }}
         >
           {items.map((item, i) => (
-            <div key={item.id ?? i} className="snap-start">
+            <div key={`${item.type ?? item.mediaType}-${item.id}`} className="shrink-0 snap-start">
               <CardComponent item={item} index={i} />
             </div>
           ))}

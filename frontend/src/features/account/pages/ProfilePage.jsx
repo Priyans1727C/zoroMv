@@ -143,6 +143,7 @@ export default function ProfilePage() {
   return (
     <div className="flex flex-col gap-8 pb-10">
       <PageHero
+        pageTitle="Profile"
         title={<span data-testid="profile-name">{nameOf(user)}</span>}
         description={[user.username && `@${user.username}`, user.role === "admin" && "Admin", `Joined ${memberSince}`].filter(Boolean).join(" · ")}
         backdropUrl={backdropUrl}

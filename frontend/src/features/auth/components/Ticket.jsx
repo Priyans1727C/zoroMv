@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { Link, useLocation } from "react-router";
 import { motion, useReducedMotion } from "framer-motion";
-import { ArrowLeft, ArrowRight, Sparkles, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, X } from "lucide-react";
+
+import Logo from "../../../layouts/components/Logo";
 
 import { hasEntered } from "../entry";
 
@@ -56,12 +58,7 @@ export default function Ticket({ title, description, stub, children, strip, torn
   return (
     <main className="relative flex min-h-dvh flex-col px-4 pb-6 sm:px-8 lg:px-12 lg:pb-8">
       <div className="flex items-center justify-between py-3 lg:py-6">
-        <div className="flex items-center gap-2">
-          <span className="grid h-10 w-10 place-items-center rounded-xl bg-background/85">
-            <Sparkles className="h-5 w-5 text-primary" />
-          </span>
-          <span className="text-2xl font-bold tracking-tight [text-shadow:0_1px_12px_rgb(0_0_0/0.8)]"><span className="text-primary">Zoro</span>Mv</span>
-        </div>
+        <Logo className="text-[1.7rem] drop-shadow-[0_1px_10px_rgb(0_0_0/0.8)]" />
         {!isFirstVisit && (
           <Link
             to={location.state?.from ?? "/"}

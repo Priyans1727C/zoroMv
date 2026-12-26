@@ -1,19 +1,22 @@
 import { AnimatePresence, motion } from "framer-motion";
 
+import usePageTitle from "../../hooks/usePageTitle";
+
 const EASE = [0.22, 1, 0.36, 1];
 
 /**
  * The header of every page except Home and Details. Same frame, gradients and
  * type as their hero, only shorter, so moving between pages feels continuous.
  */
-export default function PageHero({ title, description, backdropUrl, leading, children, tall = false }) {
+export default function PageHero({ title, description, backdropUrl, leading, children, tall = false, pageTitle = title }) {
+  usePageTitle(typeof pageTitle === "string" ? pageTitle : undefined);
   return (
     <motion.section
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.7, ease: EASE }}
       className={`relative flex flex-col justify-end overflow-hidden rounded-2xl border border-white/5 bg-surface sm:rounded-[2rem] ${
-        tall ? "min-h-[380px] sm:min-h-[420px]" : "min-h-[220px] sm:min-h-[300px]"
+        tall ? "min-h-[380px] sm:min-h-[400px]" : "min-h-[200px] sm:min-h-[250px]"
       }`}
     >
       <AnimatePresence initial={false}>
@@ -38,7 +41,7 @@ export default function PageHero({ title, description, backdropUrl, leading, chi
       <div className="relative flex flex-col gap-4 p-4 pt-20 sm:flex-row sm:items-end sm:gap-6 sm:p-8 lg:p-10">
         {leading}
         <div className="min-w-0 max-w-2xl">
-          <h1 className="text-3xl font-black leading-tight tracking-tight [overflow-wrap:anywhere] sm:text-5xl">{title}</h1>
+          <h1 className="text-3xl text-balance font-extrabold leading-tight tracking-[-0.01em] [overflow-wrap:anywhere] sm:text-5xl">{title}</h1>
           {description && (
             <p className="mt-2 max-w-md text-sm leading-relaxed text-foreground/80 sm:text-base">{description}</p>
           )}

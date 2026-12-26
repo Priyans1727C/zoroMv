@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { fetchTrendingHome ,fetchMoviesHome, fetchSeriesHome, featchSearchHome,fetchById, fetchCasts, fetchSeasonEpisodes, fetchTrailer } from "../api/tmdbService";
+import { fetchTrendingHome ,fetchMoviesHome, fetchSeriesHome, featchSearchHome,fetchById, fetchCasts, fetchSeasonEpisodes, fetchTrailer, fetchRecommendations } from "../api/tmdbService";
 import { fetchTrendingByPage, fetchMoviesByPage, fetchSeriesByPage } from "../api/tmdbService";
 import { trendingMapper,searchMapper } from "../../shared/mapper/home";
 import { cardDetailMapper,castMapper,episodeMapper } from "../../shared/mapper/shared";
@@ -74,6 +74,16 @@ export const useFetchCasts = (mediaType,id) => {
   })
 }
 
+
+/** Titles like this one, for "More like this". */
+export const useRecommendations = (mediaType, id) => {
+  return useQuery({
+    queryKey: ["recommendations", mediaType, String(id)],
+    queryFn: () => fetchRecommendations(mediaType, id),
+    select: (response) => (response?.results ?? []).filter((item) => item.poster_path).map((item) => trendingMapper(item, mediaType)),
+    staleTime: 1000 * 60 * 60,
+  })
+}
 
 export const useFetchSeasonEpisodes = (id,season,isSeries = true) => {
   return useQuery({

@@ -7,7 +7,7 @@ import { LazyImage, Skeleton } from "../LazyLoading";
 import { QuickAddButton } from "../MediaCards";
 import { ghostPill } from "./styles";
 
-const GRID = "grid grid-cols-2 gap-x-4 gap-y-7 min-[520px]:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 sm:gap-x-5";
+const GRID = "grid grid-cols-2 gap-x-4 gap-y-7 min-[520px]:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 sm:gap-x-5";
 
 /**
  * Home's poster card, sized by its grid column. The whole card opens the title.
@@ -43,8 +43,8 @@ export function TitleCard({ item, action }) {
         <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
 
         {rating && (
-          <span className="absolute left-2.5 top-2.5 flex items-center gap-0.5 rounded-md bg-black/60 px-2 py-0.5 text-[10px] font-bold text-primary backdrop-blur-sm">
-            <Star className="h-2.5 w-2.5 fill-primary" />
+          <span className="absolute left-2.5 top-2.5 flex items-center gap-1 rounded-md bg-black/75 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-white">
+            <Star className="h-2.5 w-2.5 fill-primary text-primary" />
             {rating}
           </span>
         )}

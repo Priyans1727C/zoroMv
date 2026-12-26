@@ -1,102 +1,31 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { motion } from "framer-motion";
-import { Clapperboard, Loader2, MessageSquare } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, MessagesSquare } from "lucide-react";
 import { Link } from "react-router";
+
+import RecentCommentCard from "../../comments/components/RecentCommentCard";
 import { useRecentComments } from "../../comments/hooks/useComments";
-import Cute from "/assets/cute.png"
+import { Skeleton } from "./LazyLoading";
 
 const TABS = [
   { key: "newest", label: "Newest" },
   { key: "top", label: "Top" },
 ];
+const HIDDEN_KEY = "zoromv_hide_community";
+const pill =
+  "inline-flex min-h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary/70";
+const quiet = "border-white/10 bg-white/5 text-foreground/80 hover:border-primary/40 hover:text-primary";
 
-/** API comment -> the review card's shape. */
-function toReview(comment) {
-  let hue = 0;
-  for (const ch of comment.name) hue = (hue * 31 + ch.charCodeAt(0)) % 360;
-  return {
-    id: comment.id,
-    user: comment.name,
-    initials: comment.name.split(" ").filter(Boolean).map((w) => w[0]).join("").slice(0, 2).toUpperCase(),
-    avatarColor: `oklch(0.7 0.15 ${hue})`,
-    time: comment.time,
-    text: comment.text,
-    show: comment.title || (comment.mediaType === "tv" ? "A series" : "A movie"),
-    href: `/find/${comment.mediaType}/${comment.tmdbId}`,
-    liked: comment.likes,
-  };
-}
-
-// 1. Review card
-export function ReviewCard({ review, index = 0 }) {
-  return (
-    <motion.article
-      initial={{ opacity: 0, y: 20 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-40px" }}
-      transition={{ delay: index * 0.05, duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-      className="snap-start flex h-[185px] w-[78%] shrink-0 flex-col justify-between rounded-2xl border border-white/[0.06] bg-surface/70 px-5 py-4 backdrop-blur-md transition-colors hover:border-primary/30 sm:w-[52%] sm:h-[185px] md:w-[36%] lg:w-[28%] xl:w-[23%]"
-    >
-      {/* Top: user info + quote */}
-      <div>
-        <div className="flex items-center gap-3">
-          <div
-            className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-xs font-bold text-white shadow-md ring-1 ring-white/10"
-            style={{
-              background: `linear-gradient(135deg, ${review.avatarColor}, oklch(0.2 0.01 240))`,
-            }}
-          >
-            {review.initials}
-          </div>
-          <div className="min-w-0 leading-5">
-            <h4 className="truncate text-sm font-semibold text-foreground">{review.user}</h4>
-            <p className="flex items-center gap-1 text-[10px] text-muted-foreground">
-              <span className="text-[11px] font-bold uppercase text-primary">User</span>
-              <span aria-hidden>·</span>
-              <span>{review.time}</span>
-            </p>
-          </div>
-        </div>
-
-        <p className="mt-4 line-clamp-3 text-xs italic leading-relaxed text-foreground/75">
-          "{review.text}"
-        </p>
-      </div>
-
-      {/* Bottom: linked show */}
-      <Link to={review.href} className="group/link mt-4 flex items-center gap-2 text-left text-xs text-primary transition-colors hover:text-primary/80">
-        <Clapperboard className="h-3.5 w-3.5 shrink-0" />
-        <span className="truncate group-hover/link:underline">{review.show}</span>
-      </Link>
-    </motion.article>
-  );
-}
-
-// 2. Extracted Toggle Component for reusability
-function HideToggle({ hideComments, setHideComments }) {
-  return (
-    <div className="ml-auto flex shrink-0 items-center gap-2.5">
-      <span className="text-xs font-medium text-foreground sm:text-sm">Hide</span>
-      <label className="relative inline-flex cursor-pointer items-center">
-        <input
-          type="checkbox"
-          className="peer sr-only"
-          checked={hideComments}
-          onChange={(e) => setHideComments(e.target.checked)}
-        />
-        <div className="h-6 w-11 rounded-full bg-white/10 transition-colors after:absolute after:top-[2px] after:left-[2px] after:h-5 after:w-5 after:rounded-full after:bg-primary after:shadow-md after:transition-all after:content-[''] peer-checked:bg-primary/25 peer-checked:after:translate-x-5" />
-      </label>
-    </div>
-  );
-}
-
-// 3. Main Section
+/** Recent comments from every title, on Home. Hiding it is remembered in this browser. */
 export default function CommunitySection() {
-  const [activeTab, setActiveTab] = useState("newest");
-  const [hideComments, setHideComments] = useState(false);
+  const [sort, setSort] = useState("newest");
+  const [hidden, setHidden] = useState(() => localStorage.getItem(HIDDEN_KEY) === "1");
+  const { data: comments = [], isPending, isError } = useRecentComments(sort);
 
-  const { data, isLoading, isError } = useRecentComments(activeTab);
-  const sorted = useMemo(() => (data ?? []).map(toReview), [data]);
+  const toggleHidden = () => {
+    localStorage.setItem(HIDDEN_KEY, hidden ? "0" : "1");
+    setHidden(!hidden);
+  };
 
   return (
     <motion.section
@@ -104,87 +33,62 @@ export default function CommunitySection() {
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: "-60px" }}
       transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
-      className="relative w-full"
     >
-      {hideComments ? (
-        /* =========================================
-           COLLAPSED STATE (Matches image_bf1a8a.png)
-           ========================================= */
-        <div className="flex w-full items-center justify-between rounded-3xl border border-white/[0.05] bg-gradient-to-br from-surface/70 via-surface-2/30 to-surface/70 px-6 py-5 backdrop-blur-md">
-          <h2 className="text-lg font-bold sm:text-xl">Community Reviews</h2>
-          <HideToggle hideComments={hideComments} setHideComments={setHideComments} />
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 sm:mb-5">
+        <div className="flex items-center gap-2.5">
+          <div className="grid h-8 w-8 place-items-center rounded-xl bg-primary/10">
+            <MessagesSquare className="h-4 w-4 text-primary" />
+          </div>
+          <h2 className="text-lg font-bold tracking-tight sm:text-xl lg:text-2xl">Community</h2>
         </div>
-      ) : (
-        /* =========================================
-           EXPANDED STATE (Whole Community Code)
-           ========================================= */
-        <div className="relative overflow-hidden rounded-3xl border border-white/[0.05] bg-gradient-to-br from-surface/70 via-surface-2/30 to-surface/70 backdrop-blur-md">
-          <div className="relative flex min-h-0">
-            
-            {/* Left illustration - desktop only, bottom-anchored */}
-            <div className="hidden w-[26%] shrink-0 justify-end lg:flex lg:flex-col">
-              <img
-                // src="https://animeit.net/images/comments-mascot.png"
-                src={Cute}
-                alt="Community Mascot"
-                className="object-contain"
-              />
+        <div className="flex items-center gap-2">
+          <button onClick={toggleHidden} aria-expanded={!hidden} className={`${pill} ${quiet}`}>
+            {hidden ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+            {hidden ? "Show" : "Hide"}
+          </button>
+          <Link to="/community" className={`${pill} ${quiet}`}>See all <ArrowRight className="h-3 w-3" /></Link>
+        </div>
+      </div>
+
+      {!hidden && (
+        <div className="glass-panel flex overflow-hidden rounded-3xl">
+          <img
+            src="/assets/cute.webp"
+            alt=""
+            loading="lazy"
+            className="hidden h-[250px] w-auto shrink-0 self-end pl-4 pt-4 lg:block"
+          />
+          <div className="flex min-w-0 flex-1 flex-col gap-4 p-4 sm:p-6">
+            <div className="flex gap-2" role="group" aria-label="Sort comments">
+              {TABS.map((tab) => (
+                <button
+                  key={tab.key}
+                  onClick={() => setSort(tab.key)}
+                  aria-pressed={sort === tab.key}
+                  className={`${pill} ${sort === tab.key ? "border-primary bg-primary/10 text-primary" : quiet}`}
+                >
+                  {tab.label}
+                </button>
+              ))}
             </div>
 
-            {/* Right content */}
-            <div className="flex w-full flex-col gap-5  px-4 pb-2 pt-5 sm:gap-6 sm:px-6 lg:w-[74%] lg:px-0 lg:pr-6 lg:pt-5">
-              
-              {/* Controls row */}
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap gap-2 sm:gap-3">
-                  {TABS.map((tab) => {
-                    const isActive = activeTab === tab.key;
-                    return (
-                      <button
-                        key={tab.key}
-                        onClick={() => setActiveTab(tab.key)}
-                        className={`relative cursor-pointer rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all sm:px-4 sm:text-sm ${
-                          isActive
-                            ? "border-primary bg-primary/10 text-primary"
-                            : "border-transparent text-muted-foreground hover:text-foreground"
-                        }`}
-                      >
-                        {tab.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <HideToggle hideComments={hideComments} setHideComments={setHideComments} />
+            {isPending ? (
+              <Skeleton className="h-[176px]" rounded="rounded-3xl" />
+            ) : isError || !comments.length ? (
+              <p className="grid min-h-[140px] place-items-center text-center text-sm text-muted-foreground">
+                {isError ? "Couldn't load comments." : "No comments yet. Open any title to write the first one."}
+              </p>
+            ) : (
+              <div className="scroll-hide flex snap-x gap-4 overflow-x-auto" data-testid="community-feed">
+                {comments.map((comment) => (
+                  <RecentCommentCard
+                    key={comment.id}
+                    comment={comment}
+                    className="min-w-[270px] flex-1 snap-start sm:min-w-[360px]"
+                  />
+                ))}
               </div>
-
-              {/* Comments row */}
-              <motion.div
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: "auto" }}
-                exit={{ opacity: 0, height: 0 }}
-                transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-                className="mt-auto overflow-hidden"
-              >
-                {isLoading ? (
-                  <div className="flex h-[185px] items-center justify-center text-muted-foreground">
-                    <Loader2 className="h-5 w-5 animate-spin" />
-                  </div>
-                ) : isError || sorted.length === 0 ? (
-                  <div className="flex h-[185px] flex-col items-center justify-center gap-2 text-center text-muted-foreground">
-                    <MessageSquare className="h-6 w-6 opacity-50" />
-                    <p className="text-sm">{isError ? "Couldn't load the community feed." : "No comments yet. Start the conversation on any title."}</p>
-                  </div>
-                ) : (
-                  <div className="scroll-hide -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto overflow-y-hidden px-4 pb-2 sm:-mx-6 sm:gap-4 sm:px-6 lg:mx-0 lg:px-0" data-testid="community-feed">
-                    {sorted.map((review, i) => (
-                      <ReviewCard key={review.id} review={review} index={i} />
-                    ))}
-                  </div>
-                )}
-              </motion.div>
-
-            </div>
+            )}
           </div>
         </div>
       )}

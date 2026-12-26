@@ -1,9 +1,8 @@
-import { use, useState } from "react";
+import { useState } from "react";
 import { motion } from "framer-motion";
-import { Film, Star, Play, Plus, Check, Loader2, Eye } from "lucide-react";
+import { Film, Star, Play, Plus, Check, Loader2 } from "lucide-react";
 import { useLibraryToggle } from "../../library/hooks/useLibrary";
-import { useNavigate,Link} from "react-router";
-import { LazyImage } from "./LazyLoading";
+import { Link } from "react-router";
 
 function getPlaceholderGradient(title) {
   const hues = [175, 200, 240, 280, 320, 40, 80, 120, 160, 200, 220, 260];
@@ -41,141 +40,34 @@ function CardImage({ src, alt, aspectRatio, className = "" }) {
 
 
 
-/* ─── Continue Watching Card ─── */
-export function ContinueCard({ item, index = 0 }) {
-const navigate = useNavigate();
+/* ─── Continue Watching Card ───
+   Only a poster is stored for watched titles, so it is shown whole beside the text. */
+export function ContinueCard({ item }) {
+  const meta = [item.mediaType === "tv" ? "Series" : "Movie", item.year].filter(Boolean).join(" · ");
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 24 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-40px" }}
-      transition={{ delay: index * 0.05, duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-      whileHover={{ y: -6 }}
-      onClick={()=>navigate(`/watch/${item.mediaType}/${item.id}`)}
-      className="group relative w-[200px] shrink-0 cursor-pointer sm:w-[260px] lg:w-[300px]"
+    <Link
+      to={`/watch/${item.mediaType}/${item.id}`}
+      className="glass-panel group flex w-[290px] shrink-0 items-center gap-4 rounded-2xl p-3 outline-none transition-colors hover:border-primary/40 focus-visible:ring-2 focus-visible:ring-primary/70 sm:w-[330px]"
     >
-      <div className="relative overflow-hidden rounded-2xl border border-white/[0.04] bg-surface shadow-lg shadow-black/20">
-        <CardImage
-          src={item.posterUrl}
-          alt={item.title}
-          aspectRatio="16/9"
-          className="transition-transform duration-700 ease-out group-hover:scale-105"
-        />
-
-        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
-
-        {/* Center play */}
-        <div className="absolute inset-0 flex items-center justify-center opacity-0 transition-opacity duration-300 group-hover:opacity-100">
-          <motion.button
-            whileHover={{ scale: 1.1 }}
-            whileTap={{ scale: 0.95 }}
-            className="grid h-12 w-12 place-items-center rounded-full bg-primary text-primary-foreground shadow-xl"
-          >
-            <Play className="h-5 w-5 fill-current" />
-          </motion.button>
-        </div>
-
-        {/* Progress bar - always visible */}
-        <div className="absolute bottom-0 inset-x-0">
-          <div className="h-1 bg-white/10">
-            <motion.div
-              initial={{ width: 0 }}
-              whileInView={{ width: `${item.progress}%` }}
-              viewport={{ once: true }}
-              transition={{ duration: 1, delay: 0.3, ease: "easeOut" }}
-              className="h-full bg-primary shadow-[0_0_8px_rgba(0,0,0,0.3)]"
-            />
+      <div className="w-[72px] shrink-0 overflow-hidden rounded-xl bg-surface-2">
+        <CardImage src={item.posterUrl} alt="" aspectRatio="2/3" className="transition-transform duration-500 group-hover:scale-105" />
+      </div>
+      <div className="min-w-0 flex-1">
+        <h3 className="line-clamp-2 text-sm font-semibold leading-snug">{item.title}</h3>
+        <p className="mt-1 text-xs text-muted-foreground">{meta}</p>
+        {item.mediaType === "tv" && item.season && (
+          <p className="mt-2 text-xs font-medium text-foreground/80">Season {item.season}, episode {item.episode}</p>
+        )}
+        {item.progress > 0 && (
+          <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/10">
+            <div className="h-full bg-primary" style={{ width: `${Math.min(item.progress, 100)}%` }} />
           </div>
-        </div>
+        )}
       </div>
-
-      {/* Info */}
-        <div className="mt-3 px-2.5">
-        <h4 className="truncate text-sm font-semibold text-foreground/90">{item.title}</h4>
-        <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
-          <span>{item.mediaType ==="tv" ? `S${item.season} E${item.episode}`:"movie" }</span>
-          <span className="h-0.5 w-0.5 rounded-full bg-muted-foreground/50" />
-          <span className="truncate">{item.genres?.slice(0, 2).join(" /")}</span>
-        </div>
-      </div>
-    </motion.div>
-  );
-}
-
-/* ─── Poster Card ─── */
-export function PosterCard({ item, index = 0 }) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 24 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-40px" }}
-      transition={{ delay:  0.25, duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-      whileHover={{ y: -17 }}
-      className="group relative w-[150px] shrink-0 cursor-pointer sm:w-[180px] lg:w-[220px]"
-    >
-      <div className="relative overflow-hidden rounded-2xl border border-white/[0.04] bg-surface shadow-lg shadow-black/20">
-        <LazyImage
-          src={item.posterUrl}
-          alt={item.title}
-          aspectRatio="2/3"
-          className="transition-transform duration-700 ease-out group-hover:scale-110"
-        />
-
-        {/* Hover overlay */}
-        <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
-
-        {/* Top badges */}
-        <div className="absolute top-2.5 left-2.5 flex flex-wrap gap-1.5">
-          {item.isNew && (
-            <span className="rounded-md bg-red-500/90 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white shadow-sm">
-              New
-            </span>
-          )}
-          {item.rating && (
-            <span className="flex items-center gap-0.5 rounded-md bg-black/60 px-2 py-0.5 text-[10px] font-bold text-primary backdrop-blur-sm">
-              <Star className="h-2.5 w-2.5 fill-primary" />
-              {item.rating}
-            </span>
-          )}
-        </div>
-
-        {/* Center play button */}
-        <Link to={`/find/${item.type}/fixing-needed-${item.id}`}>
-          <div className="absolute inset-0 flex items-center justify-center opacity-0 transition-all duration-300 group-hover:opacity-100">
-            <motion.button
-              whileHover={{ scale: 1.1 }}
-              whileTap={{ scale: 0.95 }}
-              className="grid h-12 w-12 place-items-center rounded-full bg-primary text-primary-foreground shadow-xl shadow-primary/25"
-            >
-              <Eye className="h-5 w-5" />
-            </motion.button>
-          </div>
-        </Link>
-
-        {/* Bottom action bar */}
-        <div className="absolute inset-x-0 bottom-0 flex items-center justify-between p-3 translate-y-3 opacity-0 transition-all duration-300 group-hover:translate-y-0 group-hover:opacity-100">
-          
-          <Link to={`/watch/${item.type}/${item.id}`}>
-          <button className="flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground shadow-lg">
-            <Play className="h-3 w-3 fill-current" />
-            Play
-          </button>
-          </Link>
-
-          <QuickAddButton item={item} />
-        </div>
-      </div>
-
-      {/* Info below card */}
-      <div className="mt-3 px-2.5">
-        <h4 className="truncate text-sm font-semibold text-foreground/90">{item.title}</h4>
-        <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
-          <span>{item.year}</span>
-          <span className="h-0.5 w-0.5 rounded-full bg-muted-foreground/50" />
-          <span className="truncate">{item.genres.slice(0, 2).join(" /")}</span>
-        </div>
-      </div>
-    </motion.div>
+      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/5 transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
+        <Play className="h-4 w-4 fill-current" />
+      </span>
+    </Link>
   );
 }
 
@@ -206,7 +98,7 @@ export function NumberedCard({ item, index = 0 }) {
     boxShadow: "none",
     background: `radial-gradient(circle at top right, transparent ${
       roundCard - 1
-    }px, var(--color-surface) ${roundCard}px)`,
+    }px, var(--color-background) ${roundCard}px)`,
     WebkitBackfaceVisibility: "hidden",
     backfaceVisibility: "hidden",
   };
@@ -221,7 +113,7 @@ export function NumberedCard({ item, index = 0 }) {
       className="group relative w-[180px] shrink-0 cursor-pointer sm:w-[220px] lg:w-[260px]"
     >
       <div
-        className="relative overflow-hidden bg-surface shadow-lg shadow-black/20 border border-white/[0.04]"
+        className="relative overflow-hidden bg-surface "
         style={{ borderRadius: roundCardPx }}
       >
         <CardImage
@@ -237,33 +129,26 @@ export function NumberedCard({ item, index = 0 }) {
         {/* Hover overlay */}
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
 
-        {/* Top badges — identical vocabulary to PosterCard */}
-        <div className="absolute top-2.5 left-2.5 z-10 flex flex-wrap gap-1.5">
-          {item.isNew && (
-            <span className="rounded-md bg-red-500/90 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white shadow-sm">
-              New
-            </span>
-          )}
-          {item.rating && (
-            <span className="flex items-center gap-0.5 rounded-md bg-black/60 px-2 py-0.5 text-[10px] font-bold text-primary backdrop-blur-sm">
-              <Star className="h-2.5 w-2.5 fill-primary" />
-              {item.rating}
-            </span>
-          )}
-        </div>
+        {Number(item.rating) > 0 && (
+          <span className="absolute left-3 top-3 z-10 flex items-center gap-1 rounded-md bg-black/75 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-white">
+            <Star className="h-2.5 w-2.5 fill-primary text-primary" />
+            {item.rating}
+          </span>
+        )}
 
-
-        {/* Center play button */}
-         <Link to={`/find/${item.type}/fixing-needed-${item.id}`}>
-        <div className="absolute inset-0 z-10 flex items-center justify-center opacity-0 transition-all duration-300 group-hover:opacity-100">
-          <motion.button
-            whileHover={{ scale: 1.1 }}
-            whileTap={{ scale: 0.95 }}
-            className="grid h-12 w-12 place-items-center rounded-full bg-primary text-primary-foreground shadow-xl shadow-primary/25"
-          >
-            <Play className="h-5 w-5 fill-current" />
-          </motion.button>
-        </div>
+        {/* The whole card opens the title; the play button is for mouse users. */}
+        <Link
+          to={`/find/${item.type}/${item.id}`}
+          aria-label={`${item.rank ?? index + 1}. ${item.title}`}
+          className="absolute inset-0 z-30 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+          style={{ borderRadius: roundCardPx }}
+        />
+        <Link
+          to={`/watch/${item.type}/${item.id}`}
+          aria-label={`Play ${item.title}`}
+          className="absolute left-1/2 top-1/2 z-40 hidden h-12 w-12 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-primary text-primary-foreground opacity-0 shadow-xl shadow-primary/25 transition-[opacity,scale] duration-300 hover:scale-110 focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:grid"
+        >
+          <Play className="h-5 w-5 fill-current" />
         </Link>
 
         {/* Title strip pinned above the notch (right side) */}
@@ -276,17 +161,12 @@ export function NumberedCard({ item, index = 0 }) {
       {item.title}
     </h4>
 
-    {/* {item.year && (
-      <p className="mt-0.5 truncate text-[11px] font-medium text-muted-foreground">
-        {item.year}
-      </p>
-    )} */}
   </div>
 </div>
 
         {/* ── BOTTOM-LEFT CORNER NOTCH ── */}
         <div
-          className="absolute left-0 bottom-0 z-20 flex flex-row items-center justify-center bg-surface"
+          className="absolute left-0 bottom-0 z-20 flex flex-row items-center justify-center bg-background"
           style={{
             borderTopRightRadius: roundCardPx,
             paddingTop: gap,
@@ -344,19 +224,6 @@ export function NumberedCard({ item, index = 0 }) {
         </div>
       </div>
 
-      {/* Info below card — identical layout to PosterCard */}
-      {/* <div className="mt-3 px-2.5">
-        <h4 className="truncate text-sm font-semibold text-foreground/90">{item.title}</h4>
-        {item.genres && (
-          <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
-            {item.year && <span>{item.year}</span>}
-            {item.year && (
-              <span className="h-0.5 w-0.5 rounded-full bg-muted-foreground/50" />
-            )}
-            <span className="truncate">{item.genres.slice(0, 2).join(" / ")}</span>
-          </div>
-        )}
-      </div> */}
     </motion.div>
   );
 }

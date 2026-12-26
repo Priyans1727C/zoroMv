@@ -19,9 +19,11 @@ import { useStreamingSources } from "../hooks/useStreaming";
 import {
     useFetchById,
     useFetchSeasonEpisodes,
+    useRecommendations,
 } from "../../home/hooks/useHome";
 
 import useContinueWatching from "../hooks/usePlayer";
+import usePageTitle from "../hooks/usePageTitle";
 
 const MIN_WATCH_TIME = 2 * 60 * 1000;
 
@@ -42,6 +44,9 @@ export default function Player() {
     // 2. Fetch episodes based on the dropdown list selection, NOT what is currently playing
     const { data: episodeList = [], isSuccess: isEpisodesSuccess } = useFetchSeasonEpisodes(streamId, listSeason, isSeries); 
     
+    const { data: similar } = useRecommendations(mediaType, streamId);
+    usePageTitle(mediaDetails?.title);
+
     const playerRef = useRef(null);
     const timerRef = useRef(null);
     const hasSavedRef = useRef(false);
@@ -222,8 +227,6 @@ export default function Player() {
                             <VideoFrame
                                 src={src}
                                 serverName={active?.name ?? "Loading"}
-                                latency={active?.ms}
-                                mediaType={mediaType}
                                 contextLabel={contextLabel}
                                 fill
                             />
@@ -270,6 +273,7 @@ export default function Player() {
                     mediaType={mediaType}
                     tmdbId={streamId}
                     title={mediaDetails?.title}
+                    similar={similar}
                 />
             </div>
         </div>

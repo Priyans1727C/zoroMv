@@ -66,7 +66,7 @@ export default function UserMenu() {
             exit={{ opacity: 0, y: -6, scale: 0.98 }}
             transition={{ duration: 0.16 }}
             style={{ transformOrigin: "top right" }}
-            className="glass-panel absolute right-0 top-14 z-50 w-56 overflow-hidden rounded-2xl p-2 shadow-[0_22px_45px_rgba(0,0,0,0.55)]"
+            className="glass-panel bg-none! bg-surface! absolute right-0 top-14 z-50 w-56 overflow-hidden rounded-2xl p-2 shadow-[0_22px_45px_rgba(0,0,0,0.55)]"
           >
             <div className="px-3 py-2">
               <p className="truncate text-sm font-semibold">{nameOf(user)}</p>

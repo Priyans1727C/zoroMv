@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Link, useLocation, useNavigate } from "react-router";
-import { Search, X, ChevronRight, Menu, Sparkles, Loader2, LogIn, LogOut, Settings } from "lucide-react";
-import { NAV_MAIN, NAV_ACCOUNT } from "./Sidebar";
+import { Search, X, ChevronRight, Menu, Loader2, LogIn, LogOut, Settings } from "lucide-react";
+import { NAV_MAIN, NAV_LIBRARY, NAV_ACCOUNT } from "./Sidebar";
 import { PosterSkeleton } from "./Skeleton";
 
 import { useSearchHome } from "../../features/home/hooks/useHome";
 import { applyPersonFilter } from "./topbarHelper";
 import { handleOf, nameOf } from "../../features/account/profile";
+import Logo, { LogoMark } from "./Logo";
 import Avatar from "./Avatar";
 import useSignOut from "../../features/auth/hooks/useSignOut";
 import useAuth from "../../features/auth/hooks/useAuth";
@@ -159,8 +160,9 @@ export default function MobileNav({ open, onToggle, onClose }) {
                 {open ? <X className="h-3 w-3 sm:h-3.5 sm:w-3.5" strokeWidth={2.5} /> : <Menu className="h-3 w-3 sm:h-3.5 sm:w-3.5" strokeWidth={2.5} />}
               </motion.div>
             </button>
-            <Link key="brandName" to="/">
-            <span className="mx-1 truncate bg-gradient-to-r from-white via-teal-200 to-teal-400 bg-clip-text text-center text-sm font-black tracking-wider text-transparent drop-shadow-[0_0_8px_rgba(45,212,191,0.5)] sm:text-base sm:tracking-widest">zoroMv</span>
+            <Link key="brandName" to="/" className="flex items-center gap-1" aria-label="ZoroMv home">
+              <LogoMark className="h-6 w-6 sm:h-7 sm:w-7" />
+            <span className="truncate bg-gradient-to-r from-white via-teal-200 to-teal-400 bg-clip-text text-center text-sm font-black tracking-wider text-transparent drop-shadow-[0_0_8px_rgba(45,212,191,0.5)] sm:text-base sm:tracking-widest">ZoroMv</span>
             </Link>
             <button onClick={() => { setSearchOpen((v) => !v); onClose?.(); }} aria-label="Search" className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-teal-400 to-teal-600 text-teal-950 shadow-lg shadow-teal-400/30 transition-all duration-300 hover:scale-110 hover:shadow-teal-400/50 sm:h-7 sm:w-7">
               <motion.div animate={{ rotate: searchOpen ? 90 : 0, scale: searchOpen ? 0.9 : 1 }} transition={{ duration: 0.3 }}>
@@ -284,15 +286,12 @@ export default function MobileNav({ open, onToggle, onClose }) {
             <motion.aside initial={{ x: "-100%" }} animate={{ x: 0 }} exit={{ x: "-100%" }} transition={{ type: "spring", stiffness: 320, damping: 34 }}
               className="glass-panel fixed inset-y-0 left-0 z-[70] flex w-[270px] flex-col rounded-r-3xl p-6 lg:hidden">
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <div className="grid h-9 w-9 place-items-center rounded-xl bg-primary/15"><Sparkles className="h-5 w-5 text-primary" /></div>
-                  <h1 className="text-xl font-bold tracking-tight"><span className="text-primary">Zoro</span><span>Mv</span></h1>
-                </div>
+                <Logo />
                 <button onClick={onClose} aria-label="Close" className="rounded-xl p-2 hover:bg-white/5"><X className="h-5 w-5" /></button>
               </div>
               <nav className="mt-8 flex flex-1 flex-col gap-1 overflow-y-auto">
-                {[...NAV_MAIN, "divider", ...NAV_ACCOUNT].map((item, i) =>
-                  item === "divider" ? <div key={i} className="mx-2 my-4 h-px bg-border" />
+                {[...NAV_MAIN, "divider", ...NAV_LIBRARY, "divider", ...NAV_ACCOUNT].map((item, i) =>
+                  item === "divider" ? <div key={i} className="mx-2 my-3 h-px shrink-0 bg-border" />
                     : <Link key={item.key} to={item.path} onClick={onClose}>
                       <div className={`flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-medium transition-colors ${location.pathname === item.path ? "bg-primary/10 text-primary ring-1 ring-primary/30" : "text-foreground/80 hover:bg-white/5 hover:text-foreground"}`}>
                         <item.icon className="h-5 w-5" />{item.label}

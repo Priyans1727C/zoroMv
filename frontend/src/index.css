@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "@fontsource-variable/outfit";
 
 /* @source "../src"; */
 /* @source ".*.{js,jsx,ts,tsx}"; */
@@ -35,6 +36,8 @@
   --color-ring: var(--ring);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
+  /* The pages inside MainLayout. The auth pages keep --font-sans. */
+  --font-app: "Outfit Variable", system-ui, sans-serif;
   --font-display: "Outfit", system-ui, sans-serif;
   --font-sans: "Outfit", system-ui, sans-serif;
 }
@@ -70,6 +73,8 @@
   * { border-color: var(--color-border); }
   html, body { background-color: var(--color-background); color: var(--color-foreground); font-family: var(--font-sans); }
   body { -webkit-font-smoothing: antialiased; }
+  /* Some browsers draw the open list white and keep our light text. */
+  option, optgroup { background-color: var(--surface); color: var(--foreground); }
 }
 
 @utility glass-panel {
