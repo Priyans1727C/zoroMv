@@ -37,7 +37,7 @@ history and settings move into the new account.
 - ✅ Streaming servers stored in MongoDB and served from the API
 - ✅ Frontend uses the backend for TMDB, images, streaming, auth and history
 - ✅ Guest-first access: watching never needs an account (enforced by a test)
-- ✅ User accounts: register/login, rotating refresh cookie, profile and preferences
+- ✅ User accounts through Firebase: email + password with confirmed address, Google, password reset
 - ✅ Continue watching synced across devices (guest history imported on sign-in)
 - ✅ My List and Favourites (sign-in prompt for guests)
 - ✅ Comments with replies, likes, spoilers and a community feed (guests read, accounts write)
@@ -46,7 +46,6 @@ history and settings move into the new account.
 - ✅ Admin API for streaming servers (add, edit, disable, reorder)
 
 **Needs something outside this repo**
-- Email verification / password reset: needs an email provider
 - Resume at the exact minute: the embed servers don't report playback time
 - Retire the old Cloudflare worker and rotate its TMDB key (your Cloudflare dashboard)
 
@@ -97,17 +96,15 @@ npm run dev             # http://localhost:5173 (start the backend too)
 ```
 
 The frontend has no TMDB key. All data goes through the backend: in development Vite
-forwards `/api/*` to `BACKEND_URL`, so there is no CORS setup and the refresh cookie is
-first-party. For a production build, set `VITE_API_BASE_URL` to the deployed API
+forwards `/api/*` to `BACKEND_URL`, so there is no CORS setup. For a production build, set `VITE_API_BASE_URL` to the deployed API
 (e.g. `https://api.example.com/api/v1`) and add the site's origin to the backend's `CORS_ORIGINS`.
-If the frontend and API are on different sites, the refresh cookie needs
-`REFRESH_COOKIE_SAMESITE=none` and `REFRESH_COOKIE_SECURE=true`.
 
 ```text
-src/api/client.js     backend client: in-memory access token, one shared refresh, retry on 401
+src/api/client.js     backend client: sends the Firebase ID token, renews it once on 401
 src/api/axios.js      TMDB proxy client (/api/v1/tmdb)
 src/api/images.js     tmdbImage(path, size) -> /api/v1/images/...
-features/auth/        authSlice, login/register page, authService (incl. change password, log out everywhere), useAuth, useSignOut
+features/auth/        sign-in pages, authService + firebaseAuth, authSlice, useAuth, useSignOut
+src/lib/firebase.js   Firebase project config (public values)
 features/account/     Profile + Settings pages, usePreferences (guest localStorage / account API, synced on sign-in)
 features/admin/       /admin page: moderation queue, streaming servers
 features/library/     My List / Favourites, batched status for poster cards
@@ -122,13 +119,13 @@ features/shared/hooks usePlayer (continue watching), useHistorySync, useStreamin
 cd backend
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
-cp .env.example .env    # add TMDB_API_KEY, MONGODB_URI, JWT_SECRET_KEY
+cp .env.example .env    # add TMDB_API_KEY, MONGODB_URI; put the Firebase key in secrets/zoromv-firebase.json
 python -m scripts.check_connections   # verify MongoDB + TMDB
 uvicorn app.main:app --reload         # http://localhost:8000/docs
 ```
 
 To make someone an admin, set `role: "admin"` on their document in the `users` collection; they
-get the Admin page after signing in again.
+get the Admin page after reloading.
 
 See [backend/README.md](backend/README.md) for architecture, conventions and the API overview.
 

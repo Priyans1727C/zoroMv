@@ -111,31 +111,25 @@ live in MongoDB, so they can be added, disabled or reordered without a code chan
 
 ## Phase 3 — Auth & users
 
-- [x] `users` collection, unique index on `email` and `username` (created at startup since Phase 0)
-- [x] Password hashing (argon2id via `pwdlib`), run in a worker thread; old hashes upgraded on login
-- [x] `POST /auth/register` — creates the account and signs in (201); duplicate email/username → 409 with the field
-- [x] `POST /auth/login` → access token (15 min JWT) in the body + refresh token in an httpOnly cookie
-- [x] Login timing is the same for unknown emails and wrong passwords (no account probing)
-- [x] `POST /auth/refresh` — refresh token rotation, stored as SHA-256 hashes in `refresh_tokens` (TTL index)
-- [x] Reuse detection: replaying a rotated token revokes the whole device session (10 s grace for parallel tabs)
-- [x] `POST /auth/logout` — revokes this device's session and clears the cookie (idempotent)
-- [x] `get_current_user` dependency (`CurrentUserDep`): checks the JWT, then that the user still exists and is active
+- [x] Firebase Authentication: email + password, Google, confirmation and reset emails (replaced the backend's own passwords and tokens on 2026-12-26)
+- [x] `users` collection, unique index on `firebase_uid`, `email` and `username` (created at startup)
+- [x] `POST /auth/session` — checks the Firebase ID token and creates the account on first use; the user chooses a username afterwards (or skips it)
+- [x] Unconfirmed email addresses get `403 email_not_verified`
+- [x] `get_current_user` dependency (`CurrentUserDep`): checks the ID token, then that the user still exists and is active
 - [x] `require_admin` dependency (`AdminOnly`) + `role` field (`user` / `admin`)
 - [x] Guest mode: `OptionalUserDep` (user or `None`); a bad token is still 401, never a silent guest
 - [x] Access policy test: every route classified as guest or account; watching can never require sign-in
 - [x] Streaming personalised for signed-in users (their `default_server` listed first)
 - [x] `GET /users/me`, `PATCH /users/me` (display name, https avatar URL)
 - [x] `GET/PATCH /users/me/preferences` — language, autoplay next episode, preferred audio, default server
-- [x] Rate limits per IP: register 5/h, login 10/min, refresh 30/min → 429 + `Retry-After`
-- [x] Settings safety checks: JWT secret ≥ 32 chars, no placeholder in production, SameSite=none needs Secure
-- [x] Unit tests (security, rate limiter, auth service) + integration tests for the full HTTP flow
-- [x] `POST /auth/password` 🔒 — checks the current password, revokes every refresh token, returns a fresh session for this device (5 per 15 min per user)
-- [x] `POST /auth/logout-all` 🔒 — revokes every refresh token and clears the cookie
-- [x] Session version (`sv` claim on access tokens, `session_version` on the user): password change and log-out-everywhere also kill access tokens already issued, not just refresh tokens
-- [ ] Email verification and password reset — **blocked: needs an email provider** (SMTP / Resend / SES). The account model is ready; add when a provider is chosen.
+- [x] Rate limit per IP: session 30/min → 429 + `Retry-After` (Firebase limits password guesses)
+- [x] Startup fails if the Firebase service account key is missing
+- [x] Unit tests (rate limiter, auth service) + integration tests for the full HTTP flow
+- [x] `POST /auth/logout-all` 🔒 — revokes the Firebase sessions; `sessions_valid_from` also ends ID tokens already issued
+- [x] Email verification and password reset (Firebase)
 - [x] Admin endpoints for streaming servers (see Phase 2)
-- [x] **Frontend:** guest by default: on load call `/auth/refresh` only if this browser has signed in before; a 401 means guest mode (no redirect)
-- [x] **Frontend:** `authSlice`, `/login` + `/register` page, topbar account menu with sign out; access token in memory, auto-refresh on 401
+- [x] **Frontend:** guest by default: Firebase is only loaded if this browser has signed in before
+- [x] **Frontend:** `/login`, `/register` (email + password, Google), `/verify-email`, `/forgot-password`, `/reset-password`; ID token renewed on 401
 - [x] **Frontend:** `/profile` — avatar, display name + avatar URL editing, username/email, member since, list counts; guests get a sign-in prompt
 - [x] **Frontend:** `/settings` — default server, SUB/DUB, autoplay next, language (guests: saved in this browser; accounts: on the server) + change password and log out everywhere
 - [x] **Frontend:** on sign-up/login, the guest's local settings are `PATCH`ed to `/users/me/preferences` once, then cleared (`usePreferencesSync`)
@@ -249,3 +243,4 @@ Everyone can read; only signed-in users can write or like.
 | 2026-12-18 | Phase 5: My List + Favourites API (idempotent add, status, paging, 1000 cap) and frontend pages/buttons; 170 backend tests, 19/19 library + 25/25 regression browser checks |
 | 2026-12-18 | Phase 6: comments with one-level threads, cursor paging, likes, soft delete, spoilers, community feed; frontend comment and community sections on the API; 194 backend tests, 22/22 comments + 44/44 regression browser checks |
 | 2026-12-18 | Remaining Phase 2–6 items: change password + log out everywhere (session version), admin server CRUD, batch library status, comment reports + profanity mask + moderation queue; frontend Profile, Settings (guest prefs synced on sign-in), Admin page, ✓ on poster cards, mobile sign-in; 213 backend tests, 42/42 account + 66/66 regression browser checks |
+| 2026-12-26 | Firebase Authentication replaces the backend's own passwords, JWTs and refresh cookie; confirmed email required; sign-up asks for email and password only; `refresh_tokens` dropped; 187 backend tests |
