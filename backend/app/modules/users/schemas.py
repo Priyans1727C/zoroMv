@@ -3,12 +3,16 @@
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, ConfigDict, HttpUrl, StringConstraints
+from pydantic import AfterValidator, ConfigDict, HttpUrl, StringConstraints, field_validator
 
 from app.common.schemas import APIModel
 from app.common.types import PyObjectId
 from app.modules.users.models import LanguageCode, ServerKey, UserRole
 
+Username = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, to_lower=True, pattern=r"^[a-zA-Z0-9_]{3,30}$"),
+]
 DisplayName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
 
 
@@ -24,8 +28,8 @@ AvatarUrl = Annotated[HttpUrl, AfterValidator(_https_only)]
 class UserOut(APIModel):
     id: PyObjectId
     email: str
-    username: str
-    display_name: str
+    username: str | None  # None until they choose one
+    display_name: str | None
     avatar_url: str | None = None
     role: UserRole
     created_at: datetime
@@ -38,8 +42,16 @@ class _PatchModel(APIModel):
 
 
 class UserUpdate(_PatchModel):
-    display_name: DisplayName | None = None
+    username: Username | None = None  # can be changed, not removed
+    display_name: DisplayName | None = None  # send null to go by the username
     avatar_url: AvatarUrl | None = None  # send null to remove the avatar
+
+    @field_validator("username")
+    @classmethod
+    def _keep_username(cls, username: str | None) -> str:
+        if username is None:
+            raise ValueError("can't be removed")
+        return username
 
 
 class PreferencesUpdate(_PatchModel):

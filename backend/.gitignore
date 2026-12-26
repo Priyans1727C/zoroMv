@@ -12,3 +12,4 @@ htmlcov/
 dist/
 build/
 .broken_pytest_cache/
+secrets/

@@ -35,6 +35,8 @@ from app.modules.users.repository import UserRepository
 
 logger = logging.getLogger(__name__)
 
+UNNAMED_AUTHOR = "New member"
+
 # The "Top" community feed looks at this recent window.
 TOP_FEED_WINDOW = timedelta(days=30)
 
@@ -219,8 +221,8 @@ class CommentService:
             is_deleted=comment.is_deleted,
             author=AuthorOut(
                 id=str(author["_id"]),
-                username=author["username"],
-                display_name=author.get("display_name") or author["username"],
+                username=author.get("username"),
+                display_name=author.get("display_name") or author.get("username") or UNNAMED_AUTHOR,
                 avatar_url=author.get("avatar_url"),
             )
             if show_author

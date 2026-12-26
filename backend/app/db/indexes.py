@@ -16,15 +16,21 @@ logger = logging.getLogger(__name__)
 
 INDEXES: dict[str, list[IndexModel]] = {
     collections.USERS: [
+        IndexModel(
+            [("firebase_uid", ASCENDING)],
+            unique=True,
+            name="uniq_firebase_uid",
+            # Accounts from before Firebase have no uid; don't let them clash with each other.
+            partialFilterExpression={"firebase_uid": {"$type": "string"}},
+        ),
         IndexModel([("email", ASCENDING)], unique=True, name="uniq_email"),
-        IndexModel([("username", ASCENDING)], unique=True, name="uniq_username"),
-    ],
-    collections.REFRESH_TOKENS: [
-        IndexModel([("token_hash", ASCENDING)], unique=True, name="uniq_token_hash"),
-        IndexModel([("family_id", ASCENDING)], name="family"),
-        IndexModel([("user_id", ASCENDING)], name="user"),
-        # MongoDB deletes each token document once its expires_at has passed.
-        IndexModel([("expires_at", ASCENDING)], expireAfterSeconds=0, name="ttl_expires_at"),
+        IndexModel(
+            [("username", ASCENDING)],
+            unique=True,
+            name="uniq_chosen_username",
+            # Any number of users may not have chosen a username yet.
+            partialFilterExpression={"username": {"$type": "string"}},
+        ),
     ],
     collections.WATCH_HISTORY: [
         IndexModel(
@@ -110,7 +116,17 @@ INDEXES: dict[str, list[IndexModel]] = {
 }
 
 
+# Replaced by another index above. They must go, or their old rules still apply.
+OBSOLETE_INDEXES = {collections.USERS: ["uniq_username"]}
+
+
 async def ensure_indexes(db: AsyncDatabase) -> None:
+    for collection_name, names in OBSOLETE_INDEXES.items():
+        existing = await db[collection_name].index_information()
+        for name in set(names) & set(existing):
+            await db[collection_name].drop_index(name)
+            logger.info("Dropped old index '%s' on '%s'", name, collection_name)
+
     for collection_name, indexes in INDEXES.items():
         created = await db[collection_name].create_indexes(indexes)
         logger.debug("Indexes ready on '%s': %s", collection_name, created)

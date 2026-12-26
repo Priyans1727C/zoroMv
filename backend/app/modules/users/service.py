@@ -1,6 +1,8 @@
 """User business logic: profile and preferences of the signed-in user."""
 
-from app.core.exceptions import NotFoundError
+from pymongo.errors import DuplicateKeyError
+
+from app.core.exceptions import ConflictError, NotFoundError
 from app.modules.users.models import User, UserPreferences
 from app.modules.users.repository import UserRepository
 from app.modules.users.schemas import PreferencesUpdate, UserUpdate
@@ -14,7 +16,10 @@ class UserService:
         fields = changes.model_dump(mode="json", exclude_unset=True)
         if not fields:
             return user
-        return await self._update(user, fields)
+        try:
+            return await self._update(user, fields)
+        except DuplicateKeyError:  # username is the only unique field here
+            raise ConflictError("That username is taken", details={"field": "username"}) from None
 
     async def update_preferences(self, user: User, changes: PreferencesUpdate) -> UserPreferences:
         values = changes.model_dump(exclude_unset=True)

@@ -56,6 +56,11 @@ class ForbiddenError(AppError):
     message = "You do not have permission to do this"
 
 
+class EmailNotVerifiedError(ForbiddenError):
+    code = "email_not_verified"
+    message = "Confirm your email address first"
+
+
 class NotFoundError(AppError):
     status_code = status.HTTP_404_NOT_FOUND
     code = "not_found"

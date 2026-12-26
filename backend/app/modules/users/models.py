@@ -29,15 +29,16 @@ class UserPreferences(BaseModel):
 
 
 class User(BaseModel):
-    """A stored user. `password_hash` never leaves the backend: API responses use UserOut."""
+    """A stored user. Passwords live in Firebase, never here. API responses use UserOut."""
 
     model_config = ConfigDict(populate_by_name=True)
 
     id: PyObjectId = Field(alias="_id")
-    email: str  # stored lowercased
-    username: str  # stored lowercased; unique handle
-    display_name: str
-    password_hash: str
+    firebase_uid: str
+    email: str  # verified by Firebase; stored lowercased
+    # Both stay empty until the user sets up their profile (Google sign-ins bring a name).
+    username: str | None = None  # stored lowercased; unique handle
+    display_name: str | None = None
     role: UserRole = UserRole.USER
     is_active: bool = True
     avatar_url: str | None = None
@@ -45,5 +46,5 @@ class User(BaseModel):
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
     last_login_at: datetime | None = None
-    # Bumped to sign out every device at once (see core.security.AccessTokenClaims).
-    session_version: int = 0
+    # Sign-ins before this Unix time are refused ("log out everywhere" sets it to now).
+    sessions_valid_from: int = 0

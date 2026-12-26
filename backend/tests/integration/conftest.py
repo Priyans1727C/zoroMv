@@ -8,10 +8,14 @@ from fastapi.testclient import TestClient
 from pymongo import MongoClient
 
 from app.core.config import Settings
+from tests.fakes import FakeFirebase
 
 
 @pytest.fixture
-def live_client(app: FastAPI, settings: Settings) -> Iterator[TestClient]:
+def live_client(
+    app: FastAPI, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[TestClient]:
+    monkeypatch.setattr("app.main.FirebaseAuth", lambda _settings: FakeFirebase())
     with TestClient(app) as client:  # entering the context runs the lifespan
         yield client
 

@@ -22,10 +22,8 @@ GUEST_ROUTES = {
     "GET /api/v1/images/{size}/{file_name}",
     "GET /api/v1/streaming/servers",
     "GET /api/v1/streaming/sources/{media_type}/{tmdb_id}",
-    "POST /api/v1/auth/register",
-    "POST /api/v1/auth/login",
-    "POST /api/v1/auth/refresh",
-    "POST /api/v1/auth/logout",
+    # Needs a Firebase sign-in, but not a zoroMv account yet: this is what creates it.
+    "POST /api/v1/auth/session",
 }
 
 # Routes that store or return a user's own data.
@@ -50,7 +48,6 @@ ACCOUNT_ROUTES = {
     "DELETE /api/v1/comments/{comment_id}/like",
     "POST /api/v1/comments/{comment_id}/report",
     "POST /api/v1/me/library/status",
-    "POST /api/v1/auth/password",
     "POST /api/v1/auth/logout-all",
 }
 

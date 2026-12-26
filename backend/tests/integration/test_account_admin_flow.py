@@ -1,101 +1,45 @@
 """Account security, moderation and admin tools over HTTP against MongoDB (`<db>_test`)."""
 
+import time
+
 import pytest
 from fastapi.testclient import TestClient
 from pymongo import MongoClient
 
-from app.common.rate_limit import RateLimiter
 from app.core.config import Settings
-from app.modules.auth.router import REFRESH_COOKIE
+from tests.fakes import bearer, sign_up
 
 pytestmark = pytest.mark.integration
-
-AUTH = "/api/v1/auth"
-PASSWORD = "a-long-password"
-
-
-def bearer(token: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {token}"}
-
-
-def register(client: TestClient, name: str) -> tuple[dict[str, str], str]:
-    # These tests need more accounts than one IP may create per hour.
-    client.app.state.rate_limiter = RateLimiter()
-    response = client.post(
-        f"{AUTH}/register",
-        json={"email": f"{name}@example.com", "username": name, "password": PASSWORD},
-    )
-    assert response.status_code == 201, response.text
-    return bearer(response.json()["access_token"]), response.cookies[REFRESH_COOKIE]
-
-
-def login(client: TestClient, name: str, password: str = PASSWORD):
-    return client.post(f"{AUTH}/login", json={"email": f"{name}@example.com", "password": password})
-
-
-def refresh_with(client: TestClient, cookie: str):
-    client.cookies.clear()
-    return client.post(f"{AUTH}/refresh", headers={"Cookie": f"{REFRESH_COOKIE}={cookie}"})
 
 
 def make_admin(settings: Settings, name: str) -> None:
     with MongoClient(settings.mongodb_uri.get_secret_value()) as mongo:
         mongo[settings.mongodb_db_name].users.update_one(
-            {"username": name}, {"$set": {"role": "admin"}}
+            {"email": f"{name}@example.com"}, {"$set": {"role": "admin"}}
         )
 
 
-def test_change_password_ends_every_other_session(live_client: TestClient) -> None:
-    headers, device_a = register(live_client, "trinity")
-    device_b = login(live_client, "trinity").cookies[REFRESH_COOKIE]
-    live_client.cookies.clear()
-
-    wrong = live_client.post(
-        f"{AUTH}/password",
-        headers=headers,
-        json={"current_password": "nope-nope-nope", "new_password": "an-even-longer-password"},
-    )
-    assert wrong.status_code == 400
-
-    changed = live_client.post(
-        f"{AUTH}/password",
-        headers=headers,
-        json={"current_password": PASSWORD, "new_password": "an-even-longer-password"},
-    )
-    assert changed.status_code == 200, changed.text
-    fresh = bearer(changed.json()["access_token"])
-    fresh_cookie = changed.cookies[REFRESH_COOKIE]
-
-    # The old access token is dead at once (session version), and so are old refresh tokens.
-    assert live_client.get("/api/v1/users/me", headers=headers).status_code == 401
-    assert live_client.get("/api/v1/users/me", headers=fresh).status_code == 200
-    assert refresh_with(live_client, device_a).status_code == 401
-    assert refresh_with(live_client, device_b).status_code == 401
-    assert refresh_with(live_client, fresh_cookie).status_code == 200
-
-    assert login(live_client, "trinity").status_code == 401
-    assert login(live_client, "trinity", "an-even-longer-password").status_code == 200
-
-
 def test_logout_everywhere(live_client: TestClient) -> None:
-    headers, device_a = register(live_client, "morpheus")
-    device_b = login(live_client, "morpheus").cookies[REFRESH_COOKIE]
-    live_client.cookies.clear()
+    firebase = live_client.app.state.firebase
+    laptop = sign_up(live_client, "morpheus")
+    phone = bearer(firebase.token("morpheus"))
+    assert live_client.get("/api/v1/users/me", headers=phone).status_code == 200
 
-    assert live_client.post(f"{AUTH}/logout-all").status_code == 401
-    response = live_client.post(f"{AUTH}/logout-all", headers=headers)
-    assert response.status_code == 204
+    assert live_client.post("/api/v1/auth/logout-all").status_code == 401
+    firebase.revoke_time = int(time.time()) + 1
+    assert live_client.post("/api/v1/auth/logout-all", headers=laptop).status_code == 204
 
-    assert live_client.get("/api/v1/users/me", headers=headers).status_code == 401
-    for cookie in (device_a, device_b):
-        assert refresh_with(live_client, cookie).status_code == 401
+    assert firebase.revoked == ["uid-morpheus"]
+    for headers in (laptop, phone):
+        assert live_client.get("/api/v1/users/me", headers=headers).status_code == 401
+    again = bearer(firebase.token("morpheus", auth_time=firebase.revoke_time))
+    assert live_client.get("/api/v1/users/me", headers=again).status_code == 200
 
 
 def test_report_hides_and_admin_dismisses(live_client: TestClient, settings: Settings) -> None:
-    author, _ = register(live_client, "author")
-    admin, _ = register(live_client, "boss")
+    author = sign_up(live_client, "author")
+    admin = sign_up(live_client, "boss")
     make_admin(settings, "boss")
-    admin = bearer(login(live_client, "boss").json()["access_token"])
 
     title = {"media_type": "movie", "tmdb_id": 603}
     comment = live_client.post(
@@ -107,7 +51,7 @@ def test_report_hides_and_admin_dismisses(live_client: TestClient, settings: Set
     assert live_client.post(path, json={"reason": "spam"}).status_code == 401
     assert live_client.post(path, headers=author, json={"reason": "spam"}).status_code == 400
 
-    reporters = [register(live_client, f"viewer{i}")[0] for i in range(5)]
+    reporters = [sign_up(live_client, f"viewer{i}") for i in range(5)]
     first = live_client.post(path, headers=reporters[0], json={"reason": "harassment"})
     assert first.json() == {"reported": True}
     listed = live_client.get("/api/v1/comments", params=title, headers=reporters[0]).json()
@@ -132,10 +76,9 @@ def test_report_hides_and_admin_dismisses(live_client: TestClient, settings: Set
 
 
 def test_admin_manages_streaming_servers(live_client: TestClient, settings: Settings) -> None:
-    user, _ = register(live_client, "plain")
-    register(live_client, "root")
+    user = sign_up(live_client, "plain")
+    admin = sign_up(live_client, "root")
     make_admin(settings, "root")
-    admin = bearer(login(live_client, "root").json()["access_token"])
     base = "/api/v1/admin/streaming/servers"
 
     assert live_client.get(base).status_code == 401
@@ -168,7 +111,7 @@ def test_admin_manages_streaming_servers(live_client: TestClient, settings: Sett
 
 
 def test_batch_library_status(live_client: TestClient) -> None:
-    headers, _ = register(live_client, "collector")
+    headers = sign_up(live_client, "collector")
     for path, title in (("watchlist/movie/550", "Fight Club"), ("favourites/tv/1399", "GoT")):
         saved = live_client.put(
             f"/api/v1/me/library/{path}", headers=headers, json={"title": title}

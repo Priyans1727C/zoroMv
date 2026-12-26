@@ -1,128 +1,99 @@
-"""The full sign-in lifecycle over HTTP against MongoDB (`<db>_test`)."""
+"""From a Firebase sign-in to an account, over HTTP against MongoDB (`<db>_test`)."""
 
 import pytest
 from fastapi.testclient import TestClient
+from pymongo import MongoClient
 
-from app.modules.auth import service as service_module
-from app.modules.auth.router import REFRESH_COOKIE
+from app.core.config import Settings
+from app.db.indexes import ensure_indexes
+from app.db.mongo import get_database
+from tests.fakes import bearer, sign_up
 
 pytestmark = pytest.mark.integration
 
-NEO = {"email": "neo@example.com", "username": "neo", "password": "follow-the-white-rabbit"}
+SESSION = "/api/v1/auth/session"
+ME = "/api/v1/users/me"
 
 
-def bearer(token: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {token}"}
+def test_first_sign_in_creates_one_account(live_client: TestClient) -> None:
+    firebase = live_client.app.state.firebase
+    headers = bearer(firebase.token("neo", name="Thomas A."))
+    assert live_client.get(ME, headers=headers).status_code == 401  # no account yet
+
+    created = live_client.post(SESSION, headers=headers)
+    assert created.status_code == 200, created.text
+    user = created.json()
+    assert user["email"] == "neo@example.com" and user["display_name"] == "Thomas A."
+    assert user["username"] is None  # theirs to choose
+    assert "firebase_uid" not in user
+
+    again = live_client.post(SESSION, headers=bearer(firebase.token("neo")))
+    assert again.json()["id"] == user["id"]
+    assert live_client.get(ME, headers=headers).json()["id"] == user["id"]
 
 
-def refresh_with(client: TestClient, cookie: str):
-    """Send one specific refresh cookie, ignoring the client's cookie jar."""
-    client.cookies.clear()
-    return client.post("/api/v1/auth/refresh", headers={"Cookie": f"{REFRESH_COOKIE}={cookie}"})
+def test_guests_bad_tokens_and_unverified_emails_are_refused(live_client: TestClient) -> None:
+    unverified = bearer(live_client.app.state.firebase.token("eve", verified=False))
+    for method, path in (("POST", SESSION), ("GET", ME)):
+        guest = live_client.request(method, path)
+        assert guest.status_code == 401 and guest.headers["WWW-Authenticate"] == "Bearer"
+        assert live_client.request(method, path, headers=bearer("junk")).status_code == 401
+        refused = live_client.request(method, path, headers=unverified)
+        assert refused.status_code == 403
+        assert refused.json()["error"]["code"] == "email_not_verified"
 
 
-def test_register_login_profile_and_preferences(live_client: TestClient) -> None:
-    # Register: tokens in the body, refresh token only in an httpOnly cookie.
-    response = live_client.post("/api/v1/auth/register", json=NEO)
-    assert response.status_code == 201
-    body = response.json()
-    assert body["token_type"] == "bearer"
-    assert body["user"]["username"] == "neo"
-    assert "password_hash" not in response.text
-    cookie_header = response.headers["set-cookie"]
-    assert "HttpOnly" in cookie_header and "Path=/api/v1/auth" in cookie_header
-    assert response.headers["Cache-Control"] == "no-store"
+def test_profile_and_preferences(live_client: TestClient) -> None:
+    headers = sign_up(live_client, "neo")
 
-    # Duplicates are rejected with the offending field.
-    duplicate = live_client.post("/api/v1/auth/register", json={**NEO, "username": "neo2"})
-    assert duplicate.status_code == 409
-    assert duplicate.json()["error"]["details"] == {"field": "email"}
-
-    # Login with a differently-cased email.
-    login = live_client.post(
-        "/api/v1/auth/login", json={"email": "NEO@example.com", "password": NEO["password"]}
-    )
-    assert login.status_code == 200
-    token = login.json()["access_token"]
-
-    wrong = live_client.post(
-        "/api/v1/auth/login", json={"email": NEO["email"], "password": "wrong-password"}
-    )
-    assert wrong.status_code == 401
-
-    # Protected routes.
-    unauthenticated = live_client.get("/api/v1/users/me")
-    assert unauthenticated.status_code == 401
-    assert unauthenticated.headers["WWW-Authenticate"] == "Bearer"
-    assert (
-        live_client.get("/api/v1/users/me", headers=bearer(token)).json()["email"] == NEO["email"]
-    )
-
-    # Profile update.
     updated = live_client.patch(
-        "/api/v1/users/me",
-        headers=bearer(token),
+        ME,
+        headers=headers,
         json={"display_name": "  Thomas Anderson  ", "avatar_url": "https://example.com/neo.png"},
     )
     assert updated.status_code == 200
     assert updated.json()["display_name"] == "Thomas Anderson"
-    insecure = live_client.patch(
-        "/api/v1/users/me", headers=bearer(token), json={"avatar_url": "http://example.com/a.png"}
-    )
+    insecure = live_client.patch(ME, headers=headers, json={"avatar_url": "http://example.com/a"})
     assert insecure.status_code == 422
 
     # Preferences: defaults, then a partial update that leaves other fields alone.
-    defaults = live_client.get("/api/v1/users/me/preferences", headers=bearer(token)).json()
+    defaults = live_client.get(f"{ME}/preferences", headers=headers).json()
     assert defaults["autoplay_next_episode"] is True
     prefs = live_client.patch(
-        "/api/v1/users/me/preferences",
-        headers=bearer(token),
+        f"{ME}/preferences",
+        headers=headers,
         json={"preferred_audio": "dub", "default_server": "vidfast"},
     ).json()
     assert prefs == {**defaults, "preferred_audio": "dub", "default_server": "vidfast"}
-    unknown_field = live_client.patch(
-        "/api/v1/users/me/preferences", headers=bearer(token), json={"theme": "dark"}
-    )
-    assert unknown_field.status_code == 422
+    unknown = live_client.patch(f"{ME}/preferences", headers=headers, json={"theme": "dark"})
+    assert unknown.status_code == 422
+
+    # Signing in again keeps what they changed.
+    again = live_client.post(SESSION, headers=headers).json()
+    assert again["display_name"] == "Thomas Anderson"
 
 
-def test_refresh_rotation_reuse_and_logout(
-    live_client: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(service_module, "REUSE_GRACE_SECONDS", 0)
-    first = live_client.post("/api/v1/auth/register", json=NEO).cookies[REFRESH_COOKIE]
+def test_choosing_a_username(live_client: TestClient) -> None:
+    # Several people without a username is fine.
+    neo, trinity = sign_up(live_client, "neo"), sign_up(live_client, "trinity")
 
-    # Rotation: a new cookie and a working access token.
-    rotated = refresh_with(live_client, first)
-    assert rotated.status_code == 200
-    second = rotated.cookies[REFRESH_COOKIE]
-    assert second != first
-    me = live_client.get("/api/v1/users/me", headers=bearer(rotated.json()["access_token"]))
-    assert me.status_code == 200
+    def rename(headers: dict[str, str], username: str | None):
+        return live_client.patch(ME, headers=headers, json={"username": username})
 
-    # Replaying the old token revokes the family, so the new one dies too.
-    assert refresh_with(live_client, first).status_code == 401
-    assert refresh_with(live_client, second).status_code == 401
-
-    # A fresh login works; logout ends it and clears the cookie.
-    third = live_client.post(
-        "/api/v1/auth/login", json={"email": NEO["email"], "password": NEO["password"]}
-    ).cookies[REFRESH_COOKIE]
-    live_client.cookies.clear()
-    logout = live_client.post(
-        "/api/v1/auth/logout", headers={"Cookie": f"{REFRESH_COOKIE}={third}"}
-    )
-    assert logout.status_code == 204
-    assert 'zoromv_refresh=""' in logout.headers["set-cookie"]
-    assert refresh_with(live_client, third).status_code == 401
+    assert rename(neo, " The_One ").json()["username"] == "the_one"
+    taken = rename(trinity, "THE_ONE")
+    assert taken.status_code == 409
+    assert taken.json()["error"]["details"] == {"field": "username"}
+    for bad in ("ab", "has space", "x" * 31, "", None):
+        assert rename(trinity, bad).status_code == 422
+    assert rename(neo, "the_one").status_code == 200  # their own name isn't "taken"
+    assert rename(neo, "neo").status_code == 200
+    assert rename(trinity, "the_one").status_code == 200  # free again
 
 
-def test_login_is_rate_limited(live_client: TestClient) -> None:
-    attempts = [
-        live_client.post("/api/v1/auth/login", json={"email": NEO["email"], "password": "guess"})
-        for _ in range(11)
-    ]
-
-    assert [r.status_code for r in attempts[:10]] == [401] * 10
-    assert attempts[10].status_code == 429
-    assert int(attempts[10].headers["Retry-After"]) >= 1
+def test_old_username_index_is_replaced(live_client: TestClient, settings: Settings) -> None:
+    with MongoClient(settings.mongodb_uri.get_secret_value()) as mongo:
+        users = mongo[settings.mongodb_db_name].users
+        users.create_index("username", unique=True, name="uniq_username")
+        live_client.portal.call(ensure_indexes, get_database())
+        assert "uniq_username" not in users.index_information()

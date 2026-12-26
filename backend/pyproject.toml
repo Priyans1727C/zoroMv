@@ -11,9 +11,7 @@ dependencies = [
     "pydantic-settings>=2.6",
     "pymongo>=4.10",          # ships the native async client (AsyncMongoClient)
     "httpx>=0.28",            # async client for TMDB
-    "pyjwt>=2.10",
-    "pwdlib[argon2]>=0.2",    # password hashing
-    "email-validator>=2.2",
+    "firebase-admin>=6.5",    # checks Firebase sign-ins
 ]
 
 [project.optional-dependencies]

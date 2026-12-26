@@ -32,7 +32,7 @@ def make_user(name: str, role: UserRole = UserRole.USER) -> User:
             "email": f"{name}@example.com",
             "username": name,
             "display_name": name.title(),
-            "password_hash": "x",
+            "firebase_uid": f"uid-{name}",
             "role": role,
             "created_at": now,
             "updated_at": now,

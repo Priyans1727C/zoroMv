@@ -77,7 +77,7 @@ class CommentUpdate(APIModel):
 
 class AuthorOut(APIModel):
     id: str
-    username: str
+    username: str | None  # None until they choose one
     display_name: str
     avatar_url: str | None = None
 

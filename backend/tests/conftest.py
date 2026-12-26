@@ -18,13 +18,7 @@ from app.main import create_app
 @pytest.fixture
 def settings() -> Settings:
     base = get_settings()
-    return base.model_copy(
-        update={
-            "mongodb_db_name": f"{base.mongodb_db_name}_test",
-            # Test clients talk plain http, where a Secure cookie would never be sent back.
-            "refresh_cookie_secure": False,
-        }
-    )
+    return base.model_copy(update={"mongodb_db_name": f"{base.mongodb_db_name}_test"})
 
 
 @pytest.fixture
