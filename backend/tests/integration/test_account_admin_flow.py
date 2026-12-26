@@ -110,6 +110,78 @@ def test_admin_manages_streaming_servers(live_client: TestClient, settings: Sett
     assert live_client.delete(f"{base}/testsrv", headers=admin).status_code == 404
 
 
+def test_admin_manages_users(live_client: TestClient, settings: Settings) -> None:
+    trinity = sign_up(live_client, "trinity")
+    sign_up(live_client, "cypher")
+    admin = sign_up(live_client, "oracle")
+    make_admin(settings, "oracle")
+    base = "/api/v1/admin/users"
+
+    assert live_client.get(base).status_code == 401
+    assert live_client.get(base, headers=trinity).status_code == 403
+
+    page = live_client.get(base, headers=admin, params={"limit": 2}).json()
+    assert (page["total"], page["total_pages"], len(page["items"])) == (3, 2, 2)
+    [found] = live_client.get(base, headers=admin, params={"q": "TRIN"}).json()["items"]
+    assert found["email"] == "trinity@example.com" and "firebase_uid" not in found
+    assert live_client.get(base, headers=admin, params={"q": ".*"}).json()["total"] == 0
+    [me] = live_client.get(base, headers=admin, params={"show": "admins"}).json()["items"]
+
+    # Admins can't lock themselves out.
+    for change in ({"role": "user"}, {"is_active": False}):
+        assert (
+            live_client.patch(f"{base}/{me['id']}", headers=admin, json=change).status_code == 400
+        )
+
+    path = f"{base}/{found['id']}"
+    assert live_client.patch(path, headers=trinity, json={"role": "admin"}).status_code == 403
+    assert live_client.patch(path, headers=admin, json={}).status_code == 422
+    assert live_client.patch(path, headers=admin, json={"email": "x@y.z"}).status_code == 422
+    missing = live_client.patch(f"{base}/{'0' * 24}", headers=admin, json={"role": "user"})
+    assert missing.status_code == 404
+
+    # Blocking works on the token they already hold, and stops new sign-ins.
+    assert live_client.patch(path, headers=admin, json={"is_active": False}).status_code == 200
+    assert live_client.get("/api/v1/users/me", headers=trinity).status_code == 401
+    assert live_client.post("/api/v1/auth/session", headers=trinity).status_code == 403
+    blocked = live_client.get(base, headers=admin, params={"show": "blocked"}).json()
+    assert [u["id"] for u in blocked["items"]] == [found["id"]]
+    live_client.patch(path, headers=admin, json={"is_active": True, "role": "admin"})
+    assert live_client.get(base, headers=trinity).status_code == 200
+
+
+def test_admin_browses_comments_and_stats(live_client: TestClient, settings: Settings) -> None:
+    writer = sign_up(live_client, "writer")
+    admin = sign_up(live_client, "editor")
+    make_admin(settings, "editor")
+    title = {"media_type": "movie", "tmdb_id": 603, "title": "The Matrix"}
+    post = {**title, "text": "Red pill"}
+    first = live_client.post("/api/v1/comments", headers=writer, json=post).json()
+    reply = {**title, "text": "Blue pill", "parent_id": first["id"]}
+    live_client.post("/api/v1/comments", headers=admin, json=reply)
+    for headers in (writer, admin):
+        live_client.put("/api/v1/me/history/movie/603", headers=headers, json={"title": "Matrix"})
+
+    base = "/api/v1/admin/comments"
+    assert live_client.get(base, headers=writer).status_code == 403
+    page = live_client.get(base, headers=admin).json()
+    assert [c["text"] for c in page["items"]] == ["Blue pill", "Red pill"]
+    by_writer = {"user_id": page["items"][1]["author_id"]}
+    assert live_client.get(base, headers=admin, params=by_writer).json()["total"] == 1
+    assert live_client.get(base, headers=admin, params={"q": "red"}).json()["total"] == 1
+
+    assert live_client.get("/api/v1/admin/stats", headers=writer).status_code == 403
+    stats = live_client.get("/api/v1/admin/stats", headers=admin).json()
+    assert (stats["users"], stats["new_users"], stats["blocked_users"]) == (2, 2, 0)
+    assert (stats["comments"], stats["reported_comments"]) == (2, 0)
+    assert stats["servers"] >= stats["enabled_servers"] > 0
+    [watched] = stats["most_watched"]
+    assert watched["tmdb_id"] == 603 and watched["viewers"] == 2
+
+    live_client.delete(f"/api/v1/comments/{first['id']}", headers=admin)
+    assert live_client.get(base, headers=admin).json()["total"] == 1
+
+
 def test_batch_library_status(live_client: TestClient) -> None:
     headers = sign_up(live_client, "collector")
     for path, title in (("watchlist/movie/550", "Fight Club"), ("favourites/tv/1399", "GoT")):

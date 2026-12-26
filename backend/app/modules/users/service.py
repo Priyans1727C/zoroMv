@@ -3,6 +3,7 @@
 from pymongo.errors import DuplicateKeyError
 
 from app.core.exceptions import ConflictError, NotFoundError
+from app.integrations.image_links import require_image
 from app.modules.users.models import User, UserPreferences
 from app.modules.users.repository import UserRepository
 from app.modules.users.schemas import PreferencesUpdate, UserUpdate
@@ -16,6 +17,9 @@ class UserService:
         fields = changes.model_dump(mode="json", exclude_unset=True)
         if not fields:
             return user
+        avatar = fields.get("avatar_url")
+        if avatar and avatar != user.avatar_url:
+            await require_image(avatar)
         try:
             return await self._update(user, fields)
         except DuplicateKeyError:  # username is the only unique field here

@@ -12,6 +12,7 @@ from tests.fakes import bearer, sign_up
 pytestmark = pytest.mark.integration
 
 SESSION = "/api/v1/auth/session"
+PICTURE = "https://avatars.githubusercontent.com/u/9919"
 ME = "/api/v1/users/me"
 
 
@@ -49,12 +50,15 @@ def test_profile_and_preferences(live_client: TestClient) -> None:
     updated = live_client.patch(
         ME,
         headers=headers,
-        json={"display_name": "  Thomas Anderson  ", "avatar_url": "https://example.com/neo.png"},
+        json={"display_name": "  Thomas Anderson  ", "avatar_url": PICTURE},
     )
     assert updated.status_code == 200
     assert updated.json()["display_name"] == "Thomas Anderson"
     insecure = live_client.patch(ME, headers=headers, json={"avatar_url": "http://example.com/a"})
     assert insecure.status_code == 422
+    page = live_client.patch(ME, headers=headers, json={"avatar_url": "https://example.com/"})
+    assert page.status_code == 400 and "isn't a picture" in page.json()["error"]["message"]
+    assert live_client.get(ME, headers=headers).json()["avatar_url"] == PICTURE
 
     # Preferences: defaults, then a partial update that leaves other fields alone.
     defaults = live_client.get(f"{ME}/preferences", headers=headers).json()

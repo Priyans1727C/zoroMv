@@ -63,9 +63,24 @@ async def test_email_sign_up_leaves_the_names_to_the_user(service: AuthService) 
 
 
 async def test_google_name_and_picture_are_used(service: AuthService) -> None:
-    user = await service.sign_in(identity(name="Zoë Bell", picture="https://x.test/z.png"))
+    picture = "https://lh3.googleusercontent.com/a/z=s96-c"
+    user = await service.sign_in(identity(name="Zoë Bell", picture=picture))
 
-    assert user.display_name == "Zoë Bell" and user.avatar_url == "https://x.test/z.png"
+    assert user.display_name == "Zoë Bell" and user.avatar_url == picture
+
+
+@pytest.mark.parametrize(
+    "picture",
+    [
+        "https://x.test/z.png",
+        "http://lh3.googleusercontent.com/a",
+        "https://x.test/.googleusercontent.com",
+    ],
+)
+async def test_other_pictures_are_dropped(service: AuthService, picture: str) -> None:
+    user = await service.sign_in(identity(picture=picture))
+
+    assert user.avatar_url is None
 
 
 async def test_same_email_with_a_new_uid_keeps_the_account(

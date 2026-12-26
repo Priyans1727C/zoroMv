@@ -46,5 +46,7 @@ class User(BaseModel):
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
     last_login_at: datetime | None = None
+    # Notifications up to this time have been seen. None: everything since they joined is new.
+    notifications_read_at: datetime | None = None
     # Sign-ins before this Unix time are refused ("log out everywhere" sets it to now).
     sessions_valid_from: int = 0

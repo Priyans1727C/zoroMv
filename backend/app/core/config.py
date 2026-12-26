@@ -27,6 +27,12 @@ class Settings(BaseSettings):
     api_v1_prefix: str = "/api/v1"
     cors_origins: list[str] = ["http://localhost:5173"]
 
+    # Render sets RENDER=true on everything it runs.
+    render: bool = False
+    # Header holding the visitor's address, set by a proxy that overwrites what visitors send.
+    # Only needed behind a proxy other than Render's.
+    client_ip_header: str | None = None
+
     # MongoDB
     mongodb_uri: SecretStr
     mongodb_db_name: str = Field(default="zoromv", min_length=1)
@@ -45,7 +51,13 @@ class Settings(BaseSettings):
 
     @property
     def is_production(self) -> bool:
-        return self.app_env == "production"
+        # A forgotten APP_ENV must not publish the docs or debug output of the live site.
+        return self.app_env == "production" or self.render
+
+    @property
+    def trusted_ip_header(self) -> str | None:
+        # Render is behind Cloudflare, which always sets this one itself.
+        return self.client_ip_header or ("cf-connecting-ip" if self.render else None)
 
     @field_validator("firebase_credentials_file")
     @classmethod

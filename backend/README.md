@@ -59,15 +59,18 @@ backend/
 │   │   ├── types.py            # PyObjectId, MediaType
 │   │   └── utils.py            # utcnow(), slugify()
 │   ├── integrations/
+│   │   ├── image_links.py      # checks that a profile picture link is an image
 │   │   ├── firebase.py         # checks Firebase ID tokens, ends sessions
 │   │   └── tmdb/client.py      # TMDB API + image client: key, retries, cache, coalescing
 │   └── modules/                # one folder per feature
 │       ├── catalog/            # ✅ TMDB proxy: router.py + service.py (allowlist, validation, TTLs)
 │       ├── auth/               # ✅ Firebase sign-in → user, CurrentUserDep, AdminOnly
 │       ├── users/              # ✅ profile + preferences
+│       ├── stats/              # ✅ counts and most watched titles for the admin page
 │       ├── streaming/          # ✅ embed servers: models, providers (defaults), repository, service
 │       ├── history/            # ✅ continue watching + guest import
 │       ├── library/            # ✅ My List + Favourites
+│       ├── notifications/      # ✅ announcements from admins, replies to your comments
 │       └── comments/           # ✅ comments, replies, likes, community feed
 ├── tests/
 │   ├── conftest.py             # settings, app, client fixtures
@@ -155,7 +158,8 @@ Base path: `/api/v1`. 🔒 = account route (requires `Authorization: Bearer <Fir
 | History 🔒 | `GET /me/history` · `PUT/DELETE /me/history/{media_type}/{tmdb_id}` · `DELETE /me/history` · `POST /me/history/import` (see below) |
 | Library 🔒 | `GET /me/library/{list}` · `PUT/DELETE /me/library/{list}/{media_type}/{tmdb_id}` · `GET /me/library/status/{media_type}/{tmdb_id}` · `POST /me/library/status` (see below) |
 | Comments | `GET /comments` · `GET /comments/recent` · `GET /comments/{id}/replies` (guests) · 🔒 `POST /comments` · 🔒 `PATCH/DELETE /comments/{id}` · 🔒 `POST/DELETE /comments/{id}/like` · 🔒 `POST /comments/{id}/report` (see below) |
-| Admin 🛡 | `GET/POST /admin/streaming/servers` · `PATCH/DELETE /admin/streaming/servers/{key}` · `GET /admin/comments/reports` · `POST /admin/comments/{id}/dismiss` (see below) |
+| Notifications | `GET /notifications` (guests get announcements only) · 🔒 `PUT /me/notifications/read` (see below) |
+| Admin 🛡 | `GET/POST /admin/streaming/servers` · `PATCH/DELETE /admin/streaming/servers/{key}` · `GET/POST /admin/notifications` · `PUT/DELETE /admin/notifications/{id}` · `GET /admin/stats` · `GET /admin/users` · `PATCH /admin/users/{id}` · `GET /admin/comments` · `GET /admin/comments/reports` · `POST /admin/comments/{id}/dismiss` (see below) |
 
 `media_type` is `movie` or `tv`. The full contract is in Swagger at `/docs`.
 
@@ -253,7 +257,10 @@ POST /auth/logout-all  🔒                    -> 204, every device is signed ou
   user, so ID tokens already handed out stop working at once. The frontend also calls it after a
   password change or reset.
 - `POST /auth/session` is limited to 30 per minute per client IP. Firebase limits password guesses.
-- Admins: set `role: "admin"` on the user document (it applies from their next request).
+- Admins: an admin can promote others on the `/admin` page (`PATCH /admin/users/{id}` with `role`
+  and/or `is_active`). For the first one, set `role: "admin"` on the user document. Both apply from
+  the person's next request. Admins can't change their own role or block themselves.
+- Blocked users (`is_active: false`) get `401` on every request and `403` when signing in again.
   Guard routes with `dependencies=[AdminOnly]`.
 
 ```python
@@ -382,10 +389,22 @@ Each comment carries `author` (`id`, `username`, `display_name`, `avatar_url`), 
 
 ### Users
 
-- `PATCH /users/me`: `display_name` (1–40 characters, trimmed) and `avatar_url` (https only, `null` removes it). Unknown fields → 422.
+- `PATCH /users/me`: `display_name` (1–40 characters, trimmed) and `avatar_url` (a direct https link to a PNG, JPG, WebP, GIF or AVIF under 5 MB; the server opens it to check, `null` removes it). Unknown fields → 422.
 - `GET/PATCH /users/me/preferences`: `language` (`en` or `en-US` format), `autoplay_next_episode`,
   `preferred_audio` (`sub`/`dub`), `default_server` (a streaming server `key`). PATCH changes only
   the fields you send.
+
+### Notifications
+
+`GET /notifications` returns the newest 30 as `{items, read_at}`; items newer than `read_at` are unread.
+
+- **Announcements** (`kind` `news` or `release`) are sent by admins and shown to everyone. `link` must be
+  a page of this site (`/find/movie/603`). For guests `read_at` is null and the browser keeps its own.
+- **Messages** (`kind` `message`) go from an admin to one user: `POST /admin/notifications` with their `user_id`.
+- **Replies** (`kind` `reply`) go to the person whose comment was answered. Only the comment's id is stored,
+  so deleted and hidden replies disappear from the list.
+- `PUT /me/notifications/read` `{"up_to": "<created_at of the newest one shown>"}` marks them read.
+- MongoDB deletes notifications after 90 days.
 
 ---
 
@@ -393,12 +412,13 @@ Each comment carries `author` (`id`, `username`, `display_name`, `avatar_url`), 
 
 | Collection | Key fields | Indexes |
 |------------|-----------|---------|
-| `users` | firebase_uid, email, username, display_name, role, is_active, avatar_url, preferences, sessions_valid_from, last_login_at | unique `firebase_uid`, unique `email`, unique `username` (once chosen) |
+| `users` | firebase_uid, email, username, display_name, role, is_active, avatar_url, preferences, sessions_valid_from, last_login_at, notifications_read_at | unique `firebase_uid`, unique `email`, unique `username` (once chosen) |
 | `streaming_servers` | key, name, category, movie_url_template, tv_url_template, enabled, priority, latency_ms | unique `key`, `(enabled, priority)` |
 | `watch_history` | user_id, media_type, tmdb_id, title, poster_path, year, genres, season, episode, server, position_seconds, duration_seconds, last_watched_at | unique `(user_id, media_type, tmdb_id)`, `(user_id, last_watched_at desc)` |
 | `library_items` | user_id, list (`watchlist`/`favourites`), media_type, tmdb_id, title, poster_path, year, genres, rating, added_at, updated_at | unique `(user_id, list, media_type, tmdb_id)`, `(user_id, list, added_at desc)`, `(user_id, media_type, tmdb_id)` |
 | `comments` | media_type, tmdb_id, season, episode, parent_id, user_id, title, text, spoiler, like_count, reply_count, report_count, hidden, created_at, edited_at, deleted_at | `title_newest`, `title_top` (per title/episode/parent), `(parent_id, created_at)` for replies and feed, `user_id`, `report_count desc` (moderation queue) |
 | `comment_likes` | comment_id, user_id, created_at | unique `(comment_id, user_id)`, `(user_id, comment_id)` |
+| `notifications` | kind, user_id (null = everyone), comment_id, title, message, link, created_at | `(user_id, created_at desc)`, TTL on `created_at` (90 days) |
 | `comment_reports` | comment_id, user_id, reason, note, created_at | unique `(comment_id, user_id)`, `(user_id, created_at)` |
 
 ---
@@ -442,6 +462,7 @@ ruff check . && ruff format --check .
 | `unit/test_catalog_routes.py` | proxy passthrough, allowlist, validation, image streaming |
 | `unit/test_rate_limit.py` | limits, separate keys, window reset, `Retry-After` |
 | `unit/test_auth_service.py` | first sign-in, parallel sign-ins, disabled users, Firebase errors, missing key |
+| `unit/test_image_links.py` | profile picture links: real images only, private addresses never contacted, redirects checked |
 | `unit/test_streaming_models.py` | template validation, URL building, default servers |
 | `unit/test_streaming_routes.py` | server list, sources, param rules, caching, seeding, guest vs preferred server |
 | `unit/test_comments.py` | text cleaning, episode scope, cursors, reply flattening, author/admin rules, soft delete, idempotent likes, profanity mask, reports + auto-hide, admin queue/dismiss |
@@ -452,7 +473,8 @@ ruff check . && ruff format --check .
 | `integration/test_auth_flow.py` | Firebase sign-in → account → /users/me → preferences; guests, bad tokens and unconfirmed emails refused |
 | `integration/test_comments_flow.py` | guest read / 401 write, paging, likes + top sort, threads, edit/delete rules, feed, episode scope |
 | `integration/test_library_flow.py` | guest 401, add → list → status → remove, user isolation, unknown list / bad snapshot |
-| `integration/test_account_admin_flow.py` | log out everywhere kills every session; report → auto-hide → admin queue → dismiss; admin server CRUD + 403 for users; batch library status |
+| `integration/test_account_admin_flow.py` | log out everywhere kills every session; report → auto-hide → admin queue → dismiss; admin server CRUD + 403 for users; users: search, roles, blocking; all comments; stats; batch library status |
+| `integration/test_notifications_flow.py` | announcements for guests and users, read state, link rules, replies appear and vanish with the comment |
 | `integration/test_history_flow.py` | guest 401, record → list → import → delete → clear, user isolation, 50 cap |
 | `integration/test_tmdb_live.py` | real TMDB data and a real poster through the proxy |
 
@@ -485,7 +507,7 @@ one shared TMDB client. On shutdown it closes both. In production (`APP_ENV=prod
 | `/streaming/servers` returns `[]` | Every server is disabled, or the collection was emptied after startup. Run `python -m scripts.sync_streaming_servers`. |
 | A server is missing from the list | Its document failed validation; look for `Skipping invalid streaming server` in the log. |
 | Startup fails with `Firebase service account key not found` | Put the key at `backend/secrets/zoromv-firebase.json`, or set `FIREBASE_CREDENTIALS_FILE`. |
-| Everyone shares one rate limit in production | The app sees the proxy's IP. Run uvicorn with `--proxy-headers --forwarded-allow-ips=<proxy ip>`. |
+| Everyone shares one rate limit in production | The app sees the proxy's IP. Handled on Render; behind another proxy set `CLIENT_IP_HEADER` to a header that proxy always overwrites. |
 | Startup fails with `No replica set members match selector "Primary()"` | The Atlas cluster briefly has no primary (election or maintenance, common on the free tier). Wait a minute and start again. A ping can still succeed meanwhile. |
 | Check both connections quickly | `python -m scripts.check_connections` |
 

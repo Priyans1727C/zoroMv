@@ -141,14 +141,27 @@ class FakeUsers:
         }
 
 
+class FakeNotifications:
+    def __init__(self) -> None:
+        self.sent: list[tuple[ObjectId, ObjectId]] = []
+
+    async def add_reply(self, user_id, comment_id):
+        self.sent.append((user_id, comment_id))
+
+
+@pytest.fixture
+def notifications() -> FakeNotifications:
+    return FakeNotifications()
+
+
 @pytest.fixture
 def repo() -> FakeComments:
     return FakeComments()
 
 
 @pytest.fixture
-def service(repo: FakeComments) -> CommentService:
-    return CommentService(repo, FakeUsers())  # type: ignore[arg-type]
+def service(repo: FakeComments, notifications: FakeNotifications) -> CommentService:
+    return CommentService(repo, FakeUsers(), notifications)  # type: ignore[arg-type]
 
 
 def body(text: str = "Great film", **fields: Any) -> CommentCreate:
@@ -223,6 +236,17 @@ async def test_reply_to_a_reply_attaches_to_the_root(
     assert nested.parent_id == root.id
     assert nested.title == "Fight Club"  # inherited from the thread
     assert repo.rows[ObjectId(root.id)]["reply_count"] == 2
+
+
+async def test_only_the_person_replied_to_is_notified(
+    service: CommentService, notifications: FakeNotifications
+) -> None:
+    root = await service.create(ALICE, body())
+    await service.create(ALICE, body("me again", parent_id=root.id))
+    assert notifications.sent == []
+
+    reply = await service.create(BOB, body("agreed", parent_id=root.id))
+    assert notifications.sent == [(ALICE.id, ObjectId(reply.id))]
 
 
 async def test_reply_must_match_the_title(service: CommentService) -> None:

@@ -1,9 +1,17 @@
 """Public user models (UserOut, UserUpdate, PreferencesUpdate)."""
 
 from datetime import datetime
-from typing import Annotated, Literal
+from enum import StrEnum
+from typing import Annotated, Literal, Self
 
-from pydantic import AfterValidator, ConfigDict, HttpUrl, StringConstraints, field_validator
+from pydantic import (
+    AfterValidator,
+    ConfigDict,
+    HttpUrl,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 from app.common.schemas import APIModel
 from app.common.types import PyObjectId
@@ -59,3 +67,28 @@ class PreferencesUpdate(_PatchModel):
     autoplay_next_episode: bool | None = None
     preferred_audio: Literal["sub", "dub"] | None = None
     default_server: ServerKey | None = None
+
+
+# ---------------------------------------------------------------- admin
+
+
+class AdminUserFilter(StrEnum):
+    ALL = "all"
+    ADMINS = "admins"
+    BLOCKED = "blocked"
+
+
+class AdminUserOut(UserOut):
+    is_active: bool
+    last_login_at: datetime | None
+
+
+class AdminUserUpdate(_PatchModel):
+    role: UserRole | None = None
+    is_active: bool | None = None
+
+    @model_validator(mode="after")
+    def _not_empty(self) -> Self:
+        if self.role is None and self.is_active is None:
+            raise ValueError("send role and/or is_active")
+        return self

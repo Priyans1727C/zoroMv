@@ -11,6 +11,7 @@ from pymongo import ASCENDING, DESCENDING, IndexModel
 from pymongo.asynchronous.database import AsyncDatabase
 
 from app.db import collections
+from app.modules.notifications.models import KEEP_FOR
 
 logger = logging.getLogger(__name__)
 
@@ -108,6 +109,15 @@ INDEXES: dict[str, list[IndexModel]] = {
         ),
         # "Which of these comments did I like?"
         IndexModel([("user_id", ASCENDING), ("comment_id", ASCENDING)], name="user_likes"),
+    ],
+    collections.NOTIFICATIONS: [
+        # The bell: announcements (user_id null) and one user's own, newest first.
+        IndexModel([("user_id", ASCENDING), ("created_at", DESCENDING)], name="user_recent"),
+        IndexModel(
+            [("created_at", ASCENDING)],
+            name="expire",
+            expireAfterSeconds=int(KEEP_FOR.total_seconds()),
+        ),
     ],
     collections.STREAMING_SERVERS: [
         IndexModel([("key", ASCENDING)], unique=True, name="uniq_key"),

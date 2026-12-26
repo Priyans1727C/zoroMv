@@ -2,6 +2,7 @@
 
 import base64
 import json
+import re
 from datetime import datetime
 from typing import Any
 
@@ -45,6 +46,15 @@ class CommentRepository:
     async def get(self, comment_id: ObjectId) -> Comment | None:
         doc = await self.comments.find_one({"_id": comment_id})
         return Comment.model_validate(doc) if doc else None
+
+    async def get_visible(self, comment_ids: set[ObjectId]) -> dict[ObjectId, Comment]:
+        """Those of these comments that viewers can see, keyed by id."""
+        if not comment_ids:
+            return {}
+        cursor = self.comments.find(
+            {"_id": {"$in": list(comment_ids)}, "deleted_at": None, "hidden": {"$ne": True}}
+        )
+        return {doc["_id"]: Comment.model_validate(doc) for doc in await cursor.to_list()}
 
     async def list_top_level(
         self,
@@ -179,6 +189,25 @@ class CommentRepository:
             .limit(limit)
         )
         return [Comment.model_validate(doc) for doc in await cursor.to_list()]
+
+    async def search(
+        self, text: str, user_id: ObjectId | None, *, skip: int, limit: int
+    ) -> tuple[list[Comment], int]:
+        """One page of every comment (replies and hidden ones too), newest first, plus the total."""
+        query: dict[str, Any] = {"deleted_at": None}
+        if text:
+            contains = {"$regex": re.escape(text), "$options": "i"}
+            query["$or"] = [{"text": contains}, {"title": contains}]
+        if user_id:
+            query["user_id"] = user_id
+        cursor = (
+            self.comments.find(query)
+            .sort([("created_at", DESCENDING), ("_id", DESCENDING)])
+            .skip(skip)
+            .limit(limit)
+        )
+        comments = [Comment.model_validate(doc) for doc in await cursor.to_list()]
+        return comments, await self.comments.count_documents(query)
 
     async def report_reasons(self, comment_ids: list[ObjectId]) -> dict[ObjectId, dict[str, int]]:
         if not comment_ids:

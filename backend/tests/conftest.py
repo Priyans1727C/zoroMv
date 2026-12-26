@@ -18,7 +18,12 @@ from app.main import create_app
 @pytest.fixture
 def settings() -> Settings:
     base = get_settings()
-    return base.model_copy(update={"mongodb_db_name": f"{base.mongodb_db_name}_test"})
+    return base.model_copy(
+        update={
+            "mongodb_db_name": f"{base.mongodb_db_name}_test",
+            "cors_origins": ["http://localhost:5173"],  # whatever .env says
+        }
+    )
 
 
 @pytest.fixture

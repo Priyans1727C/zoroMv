@@ -4,6 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 
+from app.common.rate_limit import rate_limit
 from app.modules.auth.dependencies import CurrentUserDep, UserRepositoryDep
 from app.modules.users.models import UserPreferences
 from app.modules.users.schemas import PreferencesUpdate, UserOut, UserUpdate
@@ -24,7 +25,13 @@ async def read_me(user: CurrentUserDep) -> UserOut:
     return UserOut.model_validate(user)
 
 
-@router.patch("/me", response_model=UserOut, summary="Update display name or avatar")
+@router.patch(
+    "/me",
+    response_model=UserOut,
+    summary="Update username, display name or avatar",
+    # A new avatar link makes us open it, so don't let anyone do that endlessly.
+    dependencies=[Depends(rate_limit("profile", limit=20, window_seconds=60))],
+)
 async def update_me(body: UserUpdate, user: CurrentUserDep, service: UserServiceDep) -> UserOut:
     return UserOut.model_validate(await service.update_profile(user, body))
 

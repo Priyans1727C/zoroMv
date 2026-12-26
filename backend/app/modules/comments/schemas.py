@@ -134,7 +134,7 @@ class ReportOut(APIModel):
 
 
 class ReportedCommentOut(CommentOut):
-    """A comment in the admin moderation queue."""
+    """A comment as admins see it, with its reports."""
 
     report_count: int
     hidden: bool
