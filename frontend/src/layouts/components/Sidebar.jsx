@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { motion } from "framer-motion";
 import { Link, useLocation, useNavigate } from "react-router";
-import { Home, Compass, Heart, User, Settings, Play, Sparkles } from "lucide-react";
+import { Home, Compass, Heart, User, Settings, Play, Sparkles, ListPlus, MessagesSquare } from "lucide-react";
 import { PosterSkeleton,LazyImage } from "./Skeleton";
 import useContinueWatching from "../../features/shared/hooks/usePlayer";
 
@@ -11,8 +11,8 @@ const NAV_MAIN = [
   { key: "home", label: "Home", icon: Home, path: "/" },
   { key: "explore", label: "Explore", icon: Compass, path: "/explore" },
   { key: "favourites", label: "Favourites", icon: Heart, path: "/favourites" },
-  { key: "community", label: "Community", icon: Compass, path: "/community" },
-  { key: "myList", label: "MyList", icon: Heart, path: "/my-list" },
+  { key: "community", label: "Community", icon: MessagesSquare, path: "/community" },
+  { key: "myList", label: "My List", icon: ListPlus, path: "/my-list" },
 ];
 
 const NAV_ACCOUNT = [
@@ -32,6 +32,8 @@ export default function Sidebar() {
 
   const activeKey = useMemo(() => {
     const allItems = [...NAV_MAIN, ...NAV_ACCOUNT];
+    // The lists behind "See all" and search results belong to Explore.
+    if (/^\/(browse|search)(\/|$)/.test(location.pathname)) return "explore";
     return allItems.find((item) => item.path === location.pathname)?.key ?? "home";
   }, [location.pathname]);
 
@@ -70,7 +72,7 @@ export default function Sidebar() {
         ))}
       </nav>
 
-      <div className="mt-8 flex min-h-0 flex-1 flex-col">
+      {continueItems.length > 0 && <div className="mt-8 flex min-h-0 flex-1 flex-col">
         <p className="px-2 text-center text-xs font-medium uppercase tracking-widest text-muted-foreground">
           Continue Watching
         </p>
@@ -102,7 +104,7 @@ export default function Sidebar() {
             </motion.button>
           ))}
         </div>
-      </div>
+      </div>}
     </motion.aside>
   );
 }

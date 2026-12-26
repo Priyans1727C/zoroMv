@@ -116,3 +116,38 @@
 *::-webkit-scrollbar {
   display: none; /* Chrome, Safari, Opera */
 }
+
+
+/* Sign-in page: drifting poster columns and the parts of the ticket */
+@keyframes poster-drift {
+  to { transform: translateY(-50%); }
+}
+
+@utility poster-drift {
+  animation: poster-drift 90s linear infinite;
+  will-change: transform;
+  @media (prefers-reduced-motion: reduce) { animation: none; }
+}
+
+@utility ticket-stub {
+  mask:
+    radial-gradient(circle 14px at 0 100%, #0000 96%, #000),
+    radial-gradient(circle 14px at 100% 100%, #0000 96%, #000);
+  mask-composite: intersect;
+}
+
+@utility ticket-body {
+  mask:
+    radial-gradient(circle 14px at 0 0, #0000 96%, #000),
+    radial-gradient(circle 14px at 100% 0, #0000 96%, #000),
+    radial-gradient(circle 14px at 0 100%, #0000 96%, #000),
+    radial-gradient(circle 14px at 100% 100%, #0000 96%, #000);
+  mask-composite: intersect;
+}
+
+@utility ticket-strip {
+  mask:
+    radial-gradient(circle 14px at 0 0, #0000 96%, #000),
+    radial-gradient(circle 14px at 100% 0, #0000 96%, #000);
+  mask-composite: intersect;
+}

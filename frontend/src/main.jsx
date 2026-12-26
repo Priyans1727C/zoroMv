@@ -27,6 +27,11 @@ const queryClient = new QueryClient({
 // Restore a signed-in session from the refresh cookie (guests skip this).
 restoreSession()
 
+// Live site only, so development visits don't count. Ad blockers may stop it; that's fine.
+if (import.meta.env.PROD) {
+  import('./lib/analytics').then(({ startAnalytics }) => startAnalytics()).catch(() => {})
+}
+
 createRoot(document.getElementById('root')).render(
   <BrowserRouter>
     <StrictMode>

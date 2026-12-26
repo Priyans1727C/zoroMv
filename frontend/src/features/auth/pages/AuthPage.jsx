@@ -1,111 +1,128 @@
 import { useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
-import { motion } from "framer-motion";
-import { Loader2, Sparkles } from "lucide-react";
 
+import { needsProfileSetup } from "../../account/profile";
 import useAuth from "../hooks/useAuth";
+import useTicketExit from "../hooks/useTicketExit";
 import { login, register } from "../api/authService";
-import { apiErrorMessage } from "../../../api/client";
+import { authErrorMessage, emailProblem, newPasswordProblem } from "../validation";
+import { Field, FormError, SubmitButton } from "../components/fields";
+import GoogleButton from "../components/GoogleButton";
+import Ticket from "../components/Ticket";
 
-const inputCls =
-  "h-11 w-full rounded-xl bg-surface-2/50 px-4 text-sm outline-none ring-1 ring-white/10 placeholder:text-muted-foreground focus:ring-primary/50";
+const COPY = {
+  login: {
+    title: "Sign in",
+    description: "Pick up your list and episodes where you left them.",
+    submit: "Sign in",
+    switchText: "New to ZoroMv?",
+    switchLink: "Create an account",
+    switchTo: "/register",
+  },
+  register: {
+    title: "Join ZoroMv",
+    description: "Keep your list, comments and progress on every device.",
+    submit: "Create account",
+    switchText: "Already have an account?",
+    switchLink: "Sign in",
+    switchTo: "/login",
+  },
+};
+
+/** The first problem with the form, or "" when it can be sent. */
+function findProblem({ email, password }, isRegister) {
+  if (isRegister) return emailProblem(email) || newPasswordProblem(password);
+  return emailProblem(email) || (password ? "" : "Enter your password.");
+}
 
 /**
- * Sign in / create account. Accounts are optional: they only keep favourites,
- * comments and continue watching in sync. Watching never needs one.
+ * /login and /register: Google on the stub, the email form on the body, and a strip
+ * that lets guests in. First visits start here (see EntryGate).
  */
 export default function AuthPage({ mode = "login" }) {
   const isRegister = mode === "register";
-  const navigate = useNavigate();
+  const copy = COPY[mode];
   const location = useLocation();
+  const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
-  const redirectTo = location.state?.from ?? "/";
+  const { torn, enter, returnTo } = useTicketExit();
 
-  const [form, setForm] = useState({ email: "", username: "", displayName: "", password: "" });
+  const [form, setForm] = useState({ email: location.state?.email ?? "", password: "" });
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  if (isAuthenticated && !isSubmitting) return <Navigate to={redirectTo} replace />;
+  // While submitting, enter() leaves the page once the ticket has torn.
+  if (isAuthenticated && !isSubmitting) return <Navigate to={returnTo} replace />;
 
-  const update = (field) => (event) => setForm((prev) => ({ ...prev, [field]: event.target.value }));
+  const update = (name) => (event) => setForm((prev) => ({ ...prev, [name]: event.target.value }));
+  const fail = (message) => {
+    setError(message);
+    setIsSubmitting(false);
+  };
+  const start = () => {
+    setError("");
+    setIsSubmitting(true);
+  };
+  const finish = (user) => {
+    if (!needsProfileSetup(user)) return enter("account");
+    navigate("/welcome", { replace: true, state: location.state });
+  };
 
   async function handleSubmit(event) {
     event.preventDefault();
-    setError("");
-    setIsSubmitting(true);
+    const problem = findProblem(form, isRegister);
+    if (problem) return fail(problem);
+    start();
     try {
-      if (isRegister) await register(form);
-      else await login(form);
-      navigate(redirectTo, { replace: true });
+      const credentials = { email: form.email.trim(), password: form.password };
+      const result = await (isRegister ? register(credentials) : login(credentials));
+      if (isRegister || result.needsConfirmation) {
+        return navigate("/verify-email", { state: { ...location.state, emailSent: result.emailSent } });
+      }
+      finish(result.user);
     } catch (err) {
-      setError(apiErrorMessage(err));
-      setIsSubmitting(false);
+      fail(authErrorMessage(err));
     }
   }
 
   return (
-    <div className="flex min-h-[70vh] items-center justify-center px-4 py-10">
-      <motion.div
-        initial={{ opacity: 0, y: 16 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4 }}
-        className="glass-panel w-full max-w-md rounded-3xl p-8"
-      >
-        <div className="mb-6 flex items-center gap-2">
-          <div className="grid h-9 w-9 place-items-center rounded-xl bg-primary/15">
-            <Sparkles className="h-5 w-5 text-primary" />
-          </div>
-          <div>
-            <h1 className="text-xl font-bold tracking-tight">{isRegister ? "Create your account" : "Welcome back"}</h1>
-            <p className="text-xs text-muted-foreground">
-              Optional: keep favourites, comments and continue watching across devices.
-            </p>
-          </div>
-        </div>
+    <Ticket
+      title={copy.title}
+      description={copy.description}
+      stub={<GoogleButton onStart={start} onSuccess={finish} onError={fail} />}
+      strip={{ label: "Continue as guest", onClick: () => enter("guest"), disabled: isSubmitting || Boolean(torn) }}
+      torn={torn}
+    >
+      <p className="mb-4 text-center text-sm text-muted-foreground">or use your email</p>
 
-        <form onSubmit={handleSubmit} className="flex flex-col gap-3" noValidate>
-          <input className={inputCls} type="email" autoComplete="email" placeholder="Email" value={form.email} onChange={update("email")} required />
-          {isRegister && (
-            <>
-              <input className={inputCls} autoComplete="username" placeholder="Username (3-30 letters, numbers, _)" value={form.username} onChange={update("username")} required />
-              <input className={inputCls} autoComplete="nickname" placeholder="Display name (optional)" value={form.displayName} onChange={update("displayName")} />
-            </>
-          )}
-          <input
-            className={inputCls}
-            type="password"
-            autoComplete={isRegister ? "new-password" : "current-password"}
-            placeholder={isRegister ? "Password (at least 8 characters)" : "Password"}
-            value={form.password}
-            onChange={update("password")}
-            required
-          />
+      <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
+        <FormError>{error}</FormError>
+        <Field id="email" label="Email" type="email" inputMode="email" autoComplete={isRegister ? "email" : "username"} value={form.email} onChange={update("email")} />
+        <Field
+          id="password"
+          label="Password"
+          isPassword
+          hint={isRegister ? "At least 8 characters." : undefined}
+          autoComplete={isRegister ? "new-password" : "current-password"}
+          value={form.password}
+          onChange={update("password")}
+          aside={
+            !isRegister && (
+              <Link to="/forgot-password" state={{ ...location.state, email: form.email.trim() }} className="-my-2 py-2 font-medium text-primary hover:underline">
+                Forgot password?
+              </Link>
+            )
+          }
+        />
+        <SubmitButton busy={isSubmitting}>{copy.submit}</SubmitButton>
+      </form>
 
-          {error && (
-            <p role="alert" className="whitespace-pre-line rounded-xl bg-red-500/10 px-3 py-2 text-xs text-red-300">
-              {error}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="mt-2 flex h-11 items-center justify-center gap-2 rounded-xl bg-primary text-sm font-bold text-primary-foreground transition-opacity disabled:opacity-60"
-          >
-            {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
-            {isRegister ? "Create account" : "Sign in"}
-          </button>
-        </form>
-
-        <p className="mt-6 text-center text-xs text-muted-foreground">
-          {isRegister ? "Already have an account?" : "New to ZoroMv?"}{" "}
-          <Link to={isRegister ? "/login" : "/register"} state={location.state} className="font-semibold text-primary">
-            {isRegister ? "Sign in" : "Create one"}
-          </Link>
-          {" · "}
-          <Link to="/" className="font-semibold text-foreground/80 hover:text-foreground">Keep browsing as guest</Link>
-        </p>
-      </motion.div>
-    </div>
+      <p className="mt-2 text-center text-sm text-muted-foreground">
+        {copy.switchText}{" "}
+        <Link to={copy.switchTo} state={location.state} replace onClick={() => setError("")} className="inline-block py-2 font-semibold text-primary hover:underline">
+          {copy.switchLink}
+        </Link>
+      </p>
+    </Ticket>
   );
 }

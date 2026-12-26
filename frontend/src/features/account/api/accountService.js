@@ -5,7 +5,7 @@ export async function fetchProfile() {
   return data;
 }
 
-/** {display_name?, avatar_url?}; send avatar_url: null to remove it. */
+/** {username?, display_name?, avatar_url?}; send null to clear the last two. 409 if the username is taken. */
 export async function updateProfile(changes) {
   const { data } = await api.patch("/users/me", changes);
   return data;

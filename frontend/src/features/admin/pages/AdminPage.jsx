@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { Navigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { motion } from "framer-motion";
-import { Check, EyeOff, Flag, Loader2, Server, ShieldCheck, Trash2 } from "lucide-react";
+import { Check, EyeOff, Flag, Loader2, Server, Trash2 } from "lucide-react";
 
 import useAuth from "../../auth/hooks/useAuth";
 import { apiErrorMessage } from "../../../api/client";
+import PageHero from "../../shared/components/page/PageHero";
+import useAmbientBackdrop from "../../shared/hooks/useAmbientBackdrop";
 import { timeAgo } from "../../comments/api/commentService";
 import {
   deleteReportedComment,
@@ -48,13 +49,13 @@ function ModerationQueue() {
       {(reports.error || act.error) && (
         <p className="rounded-xl bg-red-500/10 px-3 py-2 text-xs text-red-300">{apiErrorMessage(reports.error || act.error)}</p>
       )}
-      {reports.isSuccess && items.length === 0 && <p className="text-sm text-muted-foreground">Nothing to review. 🎉</p>}
+      {reports.isSuccess && items.length === 0 && <p className="text-sm text-muted-foreground">Nothing to review.</p>}
       <ul className="space-y-3">
         {items.map((c) => (
           <li key={c.id} className="rounded-2xl bg-white/[0.03] p-4 ring-1 ring-white/5" data-testid="reported-comment">
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               <span className="font-semibold text-foreground">{c.author?.display_name ?? "Unknown"}</span>
-              <span>@{c.author?.username}</span>
+              {c.author?.username && <span>@{c.author.username}</span>}
               <span>· {timeAgo(c.created_at)}</span>
               <span>· {c.media_type} {c.tmdb_id}{c.title ? ` (${c.title})` : ""}</span>
               {c.hidden && (
@@ -183,22 +184,13 @@ function ServersTable() {
 /** /admin: moderation and server settings. Only for accounts with the admin role. */
 export default function AdminPage() {
   const { user, isAuthenticated, isLoading } = useAuth();
+  const backdropUrl = useAmbientBackdrop(7);
   if (isLoading) return null;
   if (!isAuthenticated || user.role !== "admin") return <Navigate to="/" replace />;
 
   return (
-    <div className="space-y-8">
-      <motion.div
-        initial={{ opacity: 0, y: 14 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.45 }}
-        className="glass-panel relative overflow-hidden rounded-3xl p-7 sm:p-9"
-      >
-        <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-widest text-primary">
-          <ShieldCheck className="h-3.5 w-3.5" /> Admin
-        </p>
-        <h2 className="mt-2 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Moderation & servers</h2>
-      </motion.div>
+    <div className="flex flex-col gap-6 pb-10">
+      <PageHero title="Admin" description="Reported comments and streaming servers." backdropUrl={backdropUrl} />
       <ModerationQueue />
       <ServersTable />
     </div>

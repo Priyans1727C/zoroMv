@@ -1,19 +1,35 @@
 import { useCallback, useEffect, useRef, useState, useMemo } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { useNavigate, useSearchParams } from "react-router";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { BadgeCheck, Bell, Check, CheckCheck, ChevronDown, ChevronRight, Clock, Film, Loader2, Search, SlidersHorizontal, Users, X } from "lucide-react";
 import { PosterSkeleton } from "./Skeleton";
 // import { useSearchResults } from "../hooks/useSearch";
 
 import { FILTER_OPTIONS, DEFAULT_FILTERS, countActiveFilters, applyFilter, NOTIFICATION_TYPE_CONFIG, INITIAL_NOTIFICATIONS } from "./topbarHelper";
 import { useSearchHome } from "../../features/home/hooks/useHome";
+import { exploreUrl } from "../../features/discover/exploreFilters";
 import UserMenu from "./UserMenu";
 
 
 
 
 /* ── Constants ── */
-const CATEGORIES_ITEMS = ["All", "Movies", "Series", "Anime", "Documentary"];
+const CATEGORY_LINKS = {
+  All: "/browse/trending",
+  Movies: exploreUrl({ type: "movie" }),
+  Series: exploreUrl({ type: "tv" }),
+  Anime: exploreUrl({ type: "tv", genre: "16", lang: "ja" }),
+  Documentary: exploreUrl({ type: "movie", genre: "99" }),
+};
+const CATEGORIES_ITEMS = Object.keys(CATEGORY_LINKS);
+
+/** The category that matches the current /explore filters. */
+function categoryFromUrl(pathname, params) {
+  if (pathname !== "/explore") return "All";
+  if (params.get("genre") === "99") return "Documentary";
+  if (params.get("type") !== "tv") return "Movies";
+  return params.get("genre") === "16" && params.get("lang") === "ja" ? "Anime" : "Series";
+}
 const SPRING_TRANSITION = { type: "spring", stiffness: 420, damping: 32, mass: 0.7 };
 const STAGGER_DELAY_MS = 35;
 
@@ -46,10 +62,11 @@ function useDismissOnOutsideClick(elementRef, onDismiss, isActive) {
 
 export default function TopBar() {
   const navigate = useNavigate();
-  const [currentCategoryValue, setCurrentCategoryValue] = useState("All");
   const [isCategoryOpen, setIsCategoryOpen] = useState(false);
   
   const [searchParams] = useSearchParams();
+  const { pathname } = useLocation();
+  const currentCategoryValue = categoryFromUrl(pathname, searchParams);
   const [searchQuery, setSearchQuery] = useState("");
   const [isInputFocused, setIsInputFocused] = useState(false);
   const isSearchResultsOpen = isInputFocused && searchQuery.trim().length > 0;
@@ -117,7 +134,7 @@ export default function TopBar() {
     if (!trimmedQuery) { searchInputRef.current?.focus(); return; }
     setIsInputFocused(false); searchInputRef.current?.blur();
     // navigate(buildSearchPath(trimmedQuery, filters));
-    navigate(`browse/search_all?search_query=${searchQuery}`);
+    navigate(`/search?q=${encodeURIComponent(trimmedQuery)}`);
   }, [searchQuery, navigate]);
   // [searchQuery, filters, navigate]
 
@@ -129,9 +146,6 @@ export default function TopBar() {
 
 
 
-  useEffect(()=>{
-    console.log(currentFilterMatrix);
-  },[currentFilterMatrix])
 
 
 
@@ -142,7 +156,7 @@ export default function TopBar() {
 
 
       {/* Category */}
-      <CategoryDropdown categoryItems={CATEGORIES_ITEMS} currentCategoryValue={currentCategoryValue} setCurrentCategoryValue={(selectedCategory) => { setCurrentCategoryValue(selectedCategory); setIsCategoryOpen(false); }} isCategoryOpen={isCategoryOpen} setIsCategoryOpen={setIsCategoryOpen} />
+      <CategoryDropdown categoryItems={CATEGORIES_ITEMS} currentCategoryValue={currentCategoryValue} setCurrentCategoryValue={(selectedCategory) => { navigate(CATEGORY_LINKS[selectedCategory]); setIsCategoryOpen(false); }} isCategoryOpen={isCategoryOpen} setIsCategoryOpen={setIsCategoryOpen} />
 
       {/* Search */}
       <div ref={searchContainerRef} className="relative min-w-0 flex-1">

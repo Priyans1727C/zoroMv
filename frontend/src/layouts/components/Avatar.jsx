@@ -1,3 +1,5 @@
+import { nameOf } from "../../features/account/profile";
+
 const initials = (name = "") =>
   name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0].toUpperCase()).join("") || "?";
 
@@ -8,7 +10,7 @@ export default function Avatar({ user, className = "h-10 w-10 text-sm" }) {
   }
   return (
     <div className={`${className} grid place-items-center rounded-full bg-gradient-to-br from-primary/60 to-primary/20 font-bold text-primary-foreground`}>
-      {initials(user.display_name)}
+      {initials(nameOf(user))}
     </div>
   );
 }

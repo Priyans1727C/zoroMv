@@ -363,7 +363,7 @@ export function NumberedCard({ item, index = 0 }) {
 
 
 /* ─── "+" on poster cards: toggle My List (guests are sent to sign in) ─── */
-function QuickAddButton({ item }) {
+export function QuickAddButton({ item }) {
   const canSave = item.type === "movie" || item.type === "tv";
   const { inWatchlist, isSaving, error, toggle } = useLibraryToggle(item, canSave ? item.type : null);
 

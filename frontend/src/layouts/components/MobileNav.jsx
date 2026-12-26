@@ -7,6 +7,7 @@ import { PosterSkeleton } from "./Skeleton";
 
 import { useSearchHome } from "../../features/home/hooks/useHome";
 import { applyPersonFilter } from "./topbarHelper";
+import { handleOf, nameOf } from "../../features/account/profile";
 import Avatar from "./Avatar";
 import useSignOut from "../../features/auth/hooks/useSignOut";
 import useAuth from "../../features/auth/hooks/useAuth";
@@ -36,8 +37,8 @@ function MobileAccount({ onClose }) {
       <Link to="/profile" onClick={onClose} className="flex items-center gap-3">
         <Avatar user={user} className="h-10 w-10 text-sm" />
         <div className="min-w-0">
-          <p className="truncate text-sm font-semibold">{user.display_name}</p>
-          <p className="truncate text-xs text-muted-foreground">@{user.username}</p>
+          <p className="truncate text-sm font-semibold">{nameOf(user)}</p>
+          <p className="truncate text-xs text-muted-foreground">{handleOf(user)}</p>
         </div>
       </Link>
       <div className="mt-3 flex gap-2">
@@ -213,10 +214,11 @@ export default function MobileNav({ open, onToggle, onClose }) {
                         {results.map((item, i) => (
                           <motion.a
                             key={item.id}
-                            href="#"
+                            href={`/find/${item.type}/${item.id}`}
                             onClick={(e) => {
                               e.preventDefault();
-                              submit();
+                              setSearchOpen(false);
+                              navigate(`/find/${item.type}/${item.id}`);
                             }}
                             initial={{ opacity: 0, x: -6 }}
                             animate={{ opacity: 1, x: 0 }}

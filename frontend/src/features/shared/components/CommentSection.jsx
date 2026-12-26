@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
 import { fade, EASE } from "./PlayerSections";
 
+import { nameOf } from "../../account/profile";
 import useAuth from "../../auth/hooks/useAuth";
 import { useRequireSignIn } from "../../library/hooks/useLibrary";
 import { useCommentActions, useComments, useReplies } from "../../comments/hooks/useComments";
@@ -288,7 +289,7 @@ function ReplyComposer({ target, currentUser, onSubmit, onCancel, submitting }) 
       className="overflow-hidden"
     >
       <div className="flex gap-2.5">
-        <Avatar name={currentUser?.display_name || "You"} src={currentUser?.avatar_url} size="sm" />
+        <Avatar name={currentUser ? nameOf(currentUser) : "You"} src={currentUser?.avatar_url} size="sm" />
         <div className="flex-1 min-w-0 flex flex-col gap-2">
           {target && (
             <span className="text-[10px] font-medium text-muted-foreground/60">
@@ -568,7 +569,7 @@ export function CommentsSection({ mediaType, tmdbId, title } = {}) {
               ) : (
                 <form onSubmit={handleSubmit} className="flex flex-col gap-3">
                   <div className="flex gap-3">
-                    <Avatar name={user.display_name} src={user.avatar_url} />
+                    <Avatar name={nameOf(user)} src={user.avatar_url} />
                     <div className="relative flex-1">
                       <textarea
                         ref={textareaRef}

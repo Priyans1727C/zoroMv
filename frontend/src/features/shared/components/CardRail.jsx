@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router";
 import { motion } from "framer-motion";
 import { ChevronLeft, ChevronRight, ArrowRight } from "lucide-react";
 import { ContinueCard, PosterCard, NumberedCard } from "./MediaCards";
@@ -98,13 +99,13 @@ export default function CardRail({
             </motion.button>
           </div>
 
-          <a
-            href={seeAllHref}
+          <Link
+            to={seeAllHref}
             className="group/link flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-foreground/80 backdrop-blur-md transition-all hover:border-primary/40 hover:bg-primary/10 hover:text-primary"
           >
             See all
             <ArrowRight className="h-3 w-3 transition-transform group-hover/link:translate-x-0.5" />
-          </a>
+          </Link>
         </div>
       </div>
 

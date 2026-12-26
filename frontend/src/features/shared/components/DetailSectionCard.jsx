@@ -160,13 +160,19 @@ const TrailerPlayer = memo(function TrailerPlayer({ title, videoKey, onClose }) 
         </motion.button>
       </div>
       <div className="flex-1">
-        <iframe
-          src={TRAILER_BASE_URL+videoKey}
-          title="Official Trailer"
-          className="h-full w-full"
-          allow="autoplay; encrypted-media; picture-in-picture"
-          allowFullScreen
-        />
+        {videoKey ? (
+          <iframe
+            src={TRAILER_BASE_URL+videoKey}
+            title="Official Trailer"
+            className="h-full w-full"
+            allow="autoplay; encrypted-media; picture-in-picture"
+            allowFullScreen
+          />
+        ) : (
+          <p className="grid h-full place-items-center px-6 text-center text-sm text-muted-foreground">
+            No trailer available for this title.
+          </p>
+        )}
       </div>
     </div>
   );
@@ -197,7 +203,7 @@ export function HeroSection({ slide ,trailer}) {
             transition={{ duration: 0.3 }}
             className="absolute inset-0"
           >
-            <TrailerPlayer title={slide.title} videoKey={trailer.key} onClose={closeTrailer} />
+            <TrailerPlayer title={slide.title} videoKey={trailer?.key} onClose={closeTrailer} />
           </motion.div>
         ) : (
           <motion.div

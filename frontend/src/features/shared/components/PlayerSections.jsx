@@ -36,7 +36,7 @@ export function VideoFrame({ src, serverName, latency, mediaType, contextLabel, 
      always has room on a locked 100vh panel). Movie mode passes fill=false
      and we keep the classic fixed tier heights. */
   const heightCls = fill
-    ? "h-[400px] sm:h-[500px] lg:h-full lg:min-h-0"
+    ? "aspect-video w-full lg:aspect-auto lg:h-full lg:min-h-0"
     : "h-[400px] sm:h-[500px] lg:h-[515px]";
 
   return (
@@ -244,7 +244,7 @@ export function ServerSelector({
                     : "text-muted-foreground/60"
                 }`}
               >
-                {isSelected ? "ONLINE" : server.ms ? `${server.ms}ms` : "READY"}
+                {isSelected ? "Selected" : server.ms ? `${server.ms}ms` : "READY"}
               </div>
             </button>
           );
@@ -299,19 +299,8 @@ function EqBars() {
   );
 }
 
-/* stable partial-progress value for an unwatched episode */
-function episodeProgress(ep) {
-  if (ep.watched) return 100;
-  const slot = ep.episodeNumber % 3;
-  if (slot !== 2) return 0;
-  return 28 + ((ep.episodeNumber * 13) % 52);
-}
-
 /* ─── one episode row ───────────────────────────────────────────── */
 function EpisodeCard({ ep, season, active, index = 0, onPlay }) {
-  const progress = episodeProgress(ep);
-  const inProgress = progress > 0 && progress < 100;
-
   return (
     <motion.li
       layout
@@ -369,7 +358,7 @@ function EpisodeCard({ ep, season, active, index = 0, onPlay }) {
           {active && (
             <span className="absolute left-1.5 top-1.5 inline-flex items-center gap-1.5 rounded-full bg-primary px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-widest text-primary-foreground shadow">
               <EqBars />
-              Live
+              Playing
             </span>
           )}
 
@@ -378,16 +367,6 @@ function EpisodeCard({ ep, season, active, index = 0, onPlay }) {
             <span className="absolute right-1.5 top-1.5 grid h-5 w-5 place-items-center rounded-full bg-primary/90 text-primary-foreground shadow-sm">
               <Check size={12} strokeWidth={3} />
             </span>
-          )}
-
-          {/* in-progress bar */}
-          {inProgress && (
-            <div className="absolute inset-x-0 bottom-0 h-1 bg-white/20">
-              <div
-                className="h-full bg-primary"
-                style={{ width: `${progress}%` }}
-              />
-            </div>
           )}
 
           {/* hover play overlay */}

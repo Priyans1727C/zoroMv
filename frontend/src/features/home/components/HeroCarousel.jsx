@@ -30,7 +30,8 @@ export default function HeroCarousel({ slides }) {
   }, [paused, paginate]);
 
   const slide = slides[index];
-  const slug = slide.title.toLowerCase().replace(/\s+/g, "-");
+  // Encoded: a "/" or "?" in a title would otherwise break the link.
+  const slug = encodeURIComponent(slide.title.toLowerCase().replace(/\s+/g, "-"));
 
   return (
     <motion.section
