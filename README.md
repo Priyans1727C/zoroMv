@@ -29,7 +29,8 @@ history and settings move into the new account.
 - My List / Favourites pages; poster cards show ✓ for saved titles
 - Comments with replies, likes, spoilers and reporting; a community feed
 - Profile page and Settings (default server, SUB/DUB, autoplay, language; change password, log out everywhere)
-- Admin page for admins: reported-comment queue and streaming-server switches
+- Admin page for admins: site numbers, users (roles, blocking), comments and reports, announcements, streaming servers
+- Notifications: announcements from admins for everyone, messages from admins to one user, and replies to your comments
 
 **Backend**
 - ✅ Foundation: app factory, MongoDB Atlas, health checks, logging, error format, tests
@@ -91,7 +92,7 @@ zoroMv/
 ```bash
 cd frontend
 npm install
-cp .env.example .env    # VITE_API_BASE_URL=/api/v1, BACKEND_URL=http://127.0.0.1:8000
+cp .env.example .env    # API address, and the Firebase web app values from the console
 npm run dev             # http://localhost:5173 (start the backend too)
 ```
 
@@ -104,9 +105,10 @@ src/api/client.js     backend client: sends the Firebase ID token, renews it onc
 src/api/axios.js      TMDB proxy client (/api/v1/tmdb)
 src/api/images.js     tmdbImage(path, size) -> /api/v1/images/...
 features/auth/        sign-in pages, authService + firebaseAuth, authSlice, useAuth, useSignOut
-src/lib/firebase.js   Firebase project config (public values)
+src/lib/firebase.js   Firebase app, configured by VITE_FIREBASE_* in .env (public values; set them on the build host too)
 features/account/     Profile + Settings pages, usePreferences (guest localStorage / account API, synced on sign-in)
-features/admin/       /admin page: moderation queue, streaming servers
+features/admin/       /admin page: overview, users, comments, notifications, streaming servers
+features/notifications/ bell, /notifications page, read state (account, or localStorage for guests)
 features/library/     My List / Favourites, batched status for poster cards
 features/comments/    comment API + hooks (post, edit, like, report)
 features/shared/api/  streamingService, historyService
@@ -124,8 +126,30 @@ python -m scripts.check_connections   # verify MongoDB + TMDB
 uvicorn app.main:app --reload         # http://localhost:8000/docs
 ```
 
-To make someone an admin, set `role: "admin"` on their document in the `users` collection; they
-get the Admin page after reloading.
+Admins can make others admins on the Admin page. For the first one, set `role: "admin"` on their
+document in the `users` collection; they get the Admin page after reloading.
+
+## Deploying
+
+**Backend (Render web service, root `backend/`)**
+
+| Setting | Value |
+|---|---|
+| Build | `pip install .` |
+| Start | `uvicorn app.main:app --host 0.0.0.0 --port $PORT` (one worker: caches and rate limits are in memory) |
+| Health check | `/api/v1/health` |
+| `APP_ENV`, `DEBUG` | `production`, `false` |
+| `CORS_ORIGINS` | your site only, e.g. `["https://zoromv.example"]` |
+| `MONGODB_URI`, `MONGODB_DB_NAME`, `TMDB_API_KEY` | as in `backend/.env` |
+| `FIREBASE_CREDENTIALS_FILE` | `/etc/secrets/zoromv-firebase.json`, with the key added as a Secret File |
+
+**Frontend (any static host, root `frontend/`)**: build `npm ci && npm run build`, publish `dist`. Set
+`VITE_API_BASE_URL` (`https://<backend>/api/v1`) and every `VITE_FIREBASE_*` on the host. Unknown paths must
+serve `index.html`: done for Vercel (`vercel.json`), Netlify and Cloudflare Pages (`public/_redirects`); on a
+Render static site add the rewrite `/*` → `/index.html`. The build adds a Content-Security-Policy
+(`vite.config.js`): a new outside script or API must be added there.
+
+**Firebase console**: add the site's domain under Authentication → Settings → Authorized domains.
 
 See [backend/README.md](backend/README.md) for architecture, conventions and the API overview.
 
