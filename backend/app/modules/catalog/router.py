@@ -17,6 +17,7 @@ from fastapi.responses import StreamingResponse
 from starlette.background import BackgroundTask
 
 from app.api.deps import SettingsDep, TMDBDep
+from app.common.rate_limit import rate_limit
 from app.modules.catalog.service import CatalogService
 
 router = APIRouter(tags=["tmdb"])
@@ -33,11 +34,17 @@ def get_catalog_service(tmdb: TMDBDep, settings: SettingsDep) -> CatalogService:
     return CatalogService(tmdb, settings)
 
 
+# Room for fast browsing (a page is ~10 calls and ~100 posters), not for copying the catalog
+# through our TMDB key and bandwidth.
+API_LIMIT = Depends(rate_limit("tmdb", limit=300, window_seconds=60))
+IMAGE_LIMIT = Depends(rate_limit("image", limit=1500, window_seconds=60))
+
 CatalogServiceDep = Annotated[CatalogService, Depends(get_catalog_service)]
 
 
 @router.get(
     "/tmdb/{endpoint:path}",
+    dependencies=[API_LIMIT],
     summary="Proxy a TMDB v3 endpoint",
     description="Forwards a read-only TMDB v3 request with the server's api key and "
     "returns TMDB's JSON response unchanged. Example: `/tmdb/movie/popular?page=2`.",
@@ -60,6 +67,7 @@ async def proxy_tmdb(endpoint: str, request: Request, service: CatalogServiceDep
 
 @router.get(
     "/images/{size}/{file_name}",
+    dependencies=[IMAGE_LIMIT],
     summary="Proxy a TMDB image",
     description="Streams an image from TMDB's CDN. `size` is a TMDB size such as "
     "`w342`, `w500`, `w1280` or `original`.",

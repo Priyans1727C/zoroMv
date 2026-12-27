@@ -1,11 +1,18 @@
 import { tmdbImage } from "../../../api/images";
-import { Star, Tv, Clock } from "lucide-react";
+import { CalendarDays, Clock, Film, Star, Tv } from "lucide-react";
 import { GENRES } from "../constants/helper";
 
 
 
 
 
+
+const dollars = (amount) =>
+    amount ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 1 }).format(amount) : null;
+const monthYear = (date) =>
+    date ? new Date(date).toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" }) : null;
+const languageName = (code) =>
+    code ? new Intl.DisplayNames(["en"], { type: "language" }).of(code) ?? code : null;
 
 export const cardDetailMapper = (item,media_type="movie") => ({
     id: item.id,
@@ -39,27 +46,33 @@ export const cardDetailMapper = (item,media_type="movie") => ({
                                                 })),
 
                                                 
-    stats: [
-        { k: "Budget", v: item.budget ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(item.budget) : "N/A" },
-        { k: "Revenue", v: item.revenue ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(item.revenue) : "N/A" },
-        { k: "Language", v: new Intl.DisplayNames(["en"], { type: "language" }).of(item.original_language) ?? item.original_language,},
-        { k: "Released", v: (item.release_date ?? item.first_air_date)? new Date(item.release_date ?? item.first_air_date).toLocaleDateString("en-US", {month: "short",year: "numeric",}): "N/A", },
-    ],
+    // Facts TMDB doesn't have are left out rather than shown as "N/A".
+    stats: (media_type === "tv"
+        ? [
+            { k: "Seasons", v: item.number_of_seasons },
+            { k: "Episodes", v: item.number_of_episodes },
+            { k: "Language", v: languageName(item.original_language) },
+            { k: "First aired", v: monthYear(item.first_air_date) },
+            { k: "Status", v: item.status },
+            { k: "Network", v: item.networks?.[0]?.name },
+        ]
+        : [
+            { k: "Released", v: monthYear(item.release_date) },
+            { k: "Language", v: languageName(item.original_language) },
+            { k: "Budget", v: dollars(item.budget) },
+            { k: "Box office", v: dollars(item.revenue) },
+            { k: "Status", v: item.status !== "Released" && item.status },
+        ]
+    ).filter((stat) => stat.v).slice(0, 4),
 
     movieMeta: [
-        { icon: Star, label: item.vote_average?.toFixed(1), primary: true },
-        { icon: Tv, label: (item.media_type ?? media_type).replace(/^./, c => c.toUpperCase())},
-        { icon: Clock, label: item.runtime?`${Math.floor(item.runtime / 60)}h ${(item.runtime % 60).toString().padStart(2, "0")}m`: "N/A",},
-    ],
-    
-    scoreBreakdown: [
-        { k: "Source", v: "tmdb" },
-        { k: "Voters", v: item.vote_count },
-        { k: "TMDB_ID", v: item.id},
-    ],
-
-
-
+        { icon: Star, label: item.vote_average ? item.vote_average.toFixed(1) : null, primary: true },
+        { icon: CalendarDays, label: (item.release_date || item.first_air_date)?.slice(0, 4) },
+        { icon: media_type === "tv" ? Tv : Film, label: media_type === "tv" ? "Series" : "Movie" },
+        { icon: Clock, label: media_type === "tv"
+            ? item.number_of_seasons && `${item.number_of_seasons} season${item.number_of_seasons === 1 ? "" : "s"}`
+            : item.runtime && (item.runtime < 60 ? `${item.runtime}m` : `${Math.floor(item.runtime / 60)}h ${item.runtime % 60}m`) },
+    ].filter((meta) => meta.label),
 });
 
 

@@ -41,7 +41,6 @@ backend/
 │   ├── core/                   # cross-cutting concerns
 │   │   ├── config.py           # Settings (pydantic-settings, reads .env)
 │   │   ├── logging.py
-│   │   ├── security.py         # argon2 passwords, JWT access tokens, refresh token hashing
 │   │   ├── exceptions.py       # AppError + handlers
 │   │   └── middleware.py
 │   ├── db/
@@ -60,14 +59,18 @@ backend/
 │   │   ├── types.py            # PyObjectId, MediaType
 │   │   └── utils.py            # utcnow(), slugify()
 │   ├── integrations/
+│   │   ├── image_links.py      # checks that a profile picture link is an image
+│   │   ├── firebase.py         # checks Firebase ID tokens, ends sessions
 │   │   └── tmdb/client.py      # TMDB API + image client: key, retries, cache, coalescing
 │   └── modules/                # one folder per feature
 │       ├── catalog/            # ✅ TMDB proxy: router.py + service.py (allowlist, validation, TTLs)
-│       ├── auth/               # ✅ register/login/refresh/logout, CurrentUserDep, AdminOnly
+│       ├── auth/               # ✅ Firebase sign-in → user, CurrentUserDep, AdminOnly
 │       ├── users/              # ✅ profile + preferences
+│       ├── stats/              # ✅ counts and most watched titles for the admin page
 │       ├── streaming/          # ✅ embed servers: models, providers (defaults), repository, service
 │       ├── history/            # ✅ continue watching + guest import
 │       ├── library/            # ✅ My List + Favourites
+│       ├── notifications/      # ✅ announcements from admins, replies to your comments
 │       └── comments/           # ✅ comments, replies, likes, community feed
 ├── tests/
 │   ├── conftest.py             # settings, app, client fixtures
@@ -127,7 +130,7 @@ Watching never requires an account. Accounts only store a user's own data
 | Kind | Dependency | Guest | Examples |
 |------|-----------|-------|----------|
 | Guest route | none, or `OptionalUserDep` | ✅ allowed. `OptionalUserDep` gives `None` | `/tmdb/*`, `/images/*`, `/streaming/*`, `/auth/*`, `GET /comments*` |
-| Account route 🔒 | `CurrentUserDep` | ❌ `401 unauthorized` | `/users/me*`, `/me/history*`, `/me/library*`, writing/liking/reporting comments, `/auth/password`, `/auth/logout-all` |
+| Account route 🔒 | `CurrentUserDep` | ❌ `401 unauthorized` | `/users/me*`, `/me/history*`, `/me/library*`, writing/liking/reporting comments, `/auth/logout-all` |
 | Admin route 🛡 | `AdminOnly` / `require_admin` | ❌ `401` (guest) / `403` (user) | `/admin/*` |
 
 - `OptionalUserDep` personalises guest routes for signed-in users. Example: `/streaming/*` lists the
@@ -143,19 +146,20 @@ Watching never requires an account. Accounts only store a user's own data
 
 ## API overview (v1)
 
-Base path: `/api/v1`. 🔒 = account route (requires `Authorization: Bearer <access_token>`). 🛡 = admin only. Everything else works for guests.
+Base path: `/api/v1`. 🔒 = account route (requires `Authorization: Bearer <Firebase ID token>`). 🛡 = admin only. Everything else works for guests.
 
 | Area | Method & path |
 |------|---------------|
 | Health | `GET /health` · `GET /health/ready` |
-| Auth | `POST /auth/register` · `POST /auth/login` · `POST /auth/refresh` · `POST /auth/logout` · 🔒 `POST /auth/password` · 🔒 `POST /auth/logout-all` (see below) |
+| Auth | `POST /auth/session` · 🔒 `POST /auth/logout-all` (see below) |
 | Users 🔒 | `GET/PATCH /users/me` · `GET/PATCH /users/me/preferences` (see below) |
 | TMDB proxy | `GET /tmdb/{endpoint}` · `GET /images/{size}/{file}` (see below) |
 | Streaming | `GET /streaming/servers` · `GET /streaming/sources/{media_type}/{tmdb_id}` (see below) |
 | History 🔒 | `GET /me/history` · `PUT/DELETE /me/history/{media_type}/{tmdb_id}` · `DELETE /me/history` · `POST /me/history/import` (see below) |
 | Library 🔒 | `GET /me/library/{list}` · `PUT/DELETE /me/library/{list}/{media_type}/{tmdb_id}` · `GET /me/library/status/{media_type}/{tmdb_id}` · `POST /me/library/status` (see below) |
 | Comments | `GET /comments` · `GET /comments/recent` · `GET /comments/{id}/replies` (guests) · 🔒 `POST /comments` · 🔒 `PATCH/DELETE /comments/{id}` · 🔒 `POST/DELETE /comments/{id}/like` · 🔒 `POST /comments/{id}/report` (see below) |
-| Admin 🛡 | `GET/POST /admin/streaming/servers` · `PATCH/DELETE /admin/streaming/servers/{key}` · `GET /admin/comments/reports` · `POST /admin/comments/{id}/dismiss` (see below) |
+| Notifications | `GET /notifications` (guests get announcements only) · 🔒 `PUT /me/notifications/read` (see below) |
+| Admin 🛡 | `GET/POST /admin/streaming/servers` · `PATCH/DELETE /admin/streaming/servers/{key}` · `GET/POST /admin/notifications` · `PUT/DELETE /admin/notifications/{id}` · `GET /admin/stats` · `GET /admin/users` · `PATCH /admin/users/{id}` · `GET /admin/comments` · `GET /admin/comments/reports` · `POST /admin/comments/{id}/dismiss` (see below) |
 
 `media_type` is `movie` or `tv`. The full contract is in Swagger at `/docs`.
 
@@ -228,52 +232,35 @@ A document that breaks these rules is skipped with a warning in the log, not ser
 
 ### Auth
 
-Two tokens, each kept where it is safest:
-
-| | Access token | Refresh token |
-|---|---|---|
-| What | Signed JWT (`sub`, `role`, `exp`, ...) | 256-bit random string |
-| Lifetime | 15 min (`ACCESS_TOKEN_EXPIRE_MINUTES`) | 7 days (`REFRESH_TOKEN_EXPIRE_DAYS`), renewed on each refresh |
-| Where the client keeps it | In memory (JS variable / Redux), **not** localStorage | httpOnly cookie `zoromv_refresh`, path `/api/v1/auth`. JS can't read it. |
-| How it's sent | `Authorization: Bearer <token>` | Automatically by the browser, to `/auth/*` only |
-| Server stores | Nothing | SHA-256 hash in `refresh_tokens` |
+Firebase Authentication does the signing in: it stores the passwords, runs Google sign-in and sends
+the confirmation and reset emails. The browser gets a Firebase **ID token** (valid 1 hour, renewed by
+the Firebase SDK) and sends it as `Authorization: Bearer <token>`. This backend checks its signature,
+project and expiry with the Admin SDK and stores no passwords or tokens.
 
 ```
-POST /auth/register  {"email","username","password","display_name"?}   -> 201 TokenOut + cookie
-POST /auth/login     {"email","password"}                              -> 200 TokenOut + cookie
-POST /auth/refresh   (cookie)                                          -> 200 TokenOut + new cookie
-POST /auth/logout    (cookie)                                          -> 204, cookie cleared
-POST /auth/password  🔒 {"current_password","new_password"}           -> 200 TokenOut + new cookie
-POST /auth/logout-all 🔒                                               -> 204, cookie cleared
-
-TokenOut = {"access_token": "...", "token_type": "bearer", "expires_in": 900, "user": {...}}
+POST /auth/session     (Firebase ID token)   -> 200 UserOut. Creates the account on first use
+POST /auth/logout-all  🔒                    -> 204, every device is signed out
 ```
 
 **Frontend flow** (guest by default, never force a login to watch):
-1. On app load, call `POST /auth/refresh`. A 200 means the user is still signed in; a 401 means
-   stay in guest mode quietly. Don't redirect to a login page.
-2. Keep `access_token` in memory and send it on protected calls.
-3. On a `401` from a protected call, call `/auth/refresh` once and retry. If that fails too, sign out.
-4. Every `/auth/*` request needs `withCredentials: true` (axios) / `credentials: "include"` (fetch),
-   or the cookie won't be sent or stored.
+1. Sign up, sign in or use Google through Firebase. A new email address must be confirmed first.
+2. Call `POST /auth/session` with the ID token. It answers with the zoroMv user.
+3. Send the ID token on protected calls. On a `401`, renew it once and retry; if that fails, sign out.
 
 **Rules worth knowing:**
-- Each login starts a *session family*. Refreshing rotates the token. Replaying an already-used token
-  revokes the whole family (it was likely stolen), so that device must log in again. Tokens reused
-  within 10 s of rotation only get a 401, so two tabs refreshing together don't log the user out.
-- Unknown email and wrong password return the same 401 message after the same amount of work.
+- **Email must be confirmed.** Tokens with an unconfirmed address get `403 email_not_verified` everywhere.
+  That is also why an account can safely be found by email when its Firebase uid changes.
+- `username` is `null` until the user chooses one (after signing up, or later on the Profile page) with
+  `PATCH /users/me {"username"}`: 3–30 of `a-z 0-9 _`, stored lowercase, `409` if taken.
 - `CurrentUserDep` reloads the user on every request, so disabling an account takes effect immediately.
-- Usernames: 3–30 of `a-z 0-9 _`, stored lowercase. Emails are stored lowercase. Passwords: 8–128 characters.
-- Rate limits per client IP: register 5/hour, login 10/minute, refresh 30/minute. Over the limit you get
-  `429 rate_limited` with `Retry-After`.
-- **Change password** checks the current one (wrong → `400` with `details.field = "current_password"`;
-  same as before → `400`), then signs out **every** device and returns a fresh session for this one.
-  Limited to 5 per 15 minutes per account.
-- **Log out everywhere** revokes every refresh token of the account, this device included.
-- **Session version.** Each user has `session_version`; access tokens carry it as the `sv` claim.
-  Both actions above increase it, so access tokens already handed out stop working at once
-  (`401 "Session ended, please sign in again"`) instead of living out their 15 minutes.
-- Admins: set `role: "admin"` on the user document (the user signs in again to get it in their token).
+- **Log out everywhere** revokes the account's Firebase sessions and sets `sessions_valid_from` on the
+  user, so ID tokens already handed out stop working at once. The frontend also calls it after a
+  password change or reset.
+- `POST /auth/session` is limited to 30 per minute per client IP. Firebase limits password guesses.
+- Admins: an admin can promote others on the `/admin` page (`PATCH /admin/users/{id}` with `role`
+  and/or `is_active`). For the first one, set `role: "admin"` on the user document. Both apply from
+  the person's next request. Admins can't change their own role or block themselves.
+- Blocked users (`is_active: false`) get `401` on every request and `403` when signing in again.
   Guard routes with `dependencies=[AdminOnly]`.
 
 ```python
@@ -402,10 +389,22 @@ Each comment carries `author` (`id`, `username`, `display_name`, `avatar_url`), 
 
 ### Users
 
-- `PATCH /users/me`: `display_name` (1–40 characters, trimmed) and `avatar_url` (https only, `null` removes it). Unknown fields → 422.
+- `PATCH /users/me`: `display_name` (1–40 characters, trimmed) and `avatar_url` (a direct https link to a PNG, JPG, WebP, GIF or AVIF under 5 MB; the server opens it to check, `null` removes it). Unknown fields → 422.
 - `GET/PATCH /users/me/preferences`: `language` (`en` or `en-US` format), `autoplay_next_episode`,
   `preferred_audio` (`sub`/`dub`), `default_server` (a streaming server `key`). PATCH changes only
   the fields you send.
+
+### Notifications
+
+`GET /notifications` returns the newest 30 as `{items, read_at}`; items newer than `read_at` are unread.
+
+- **Announcements** (`kind` `news` or `release`) are sent by admins and shown to everyone. `link` must be
+  a page of this site (`/find/movie/603`). For guests `read_at` is null and the browser keeps its own.
+- **Messages** (`kind` `message`) go from an admin to one user: `POST /admin/notifications` with their `user_id`.
+- **Replies** (`kind` `reply`) go to the person whose comment was answered. Only the comment's id is stored,
+  so deleted and hidden replies disappear from the list.
+- `PUT /me/notifications/read` `{"up_to": "<created_at of the newest one shown>"}` marks them read.
+- MongoDB deletes notifications after 90 days.
 
 ---
 
@@ -413,13 +412,13 @@ Each comment carries `author` (`id`, `username`, `display_name`, `avatar_url`), 
 
 | Collection | Key fields | Indexes |
 |------------|-----------|---------|
-| `users` | email, username, display_name, password_hash, role, is_active, avatar_url, preferences, session_version, last_login_at | unique `email`, unique `username` |
+| `users` | firebase_uid, email, username, display_name, role, is_active, avatar_url, preferences, sessions_valid_from, last_login_at, notifications_read_at | unique `firebase_uid`, unique `email`, unique `username` (once chosen) |
 | `streaming_servers` | key, name, category, movie_url_template, tv_url_template, enabled, priority, latency_ms | unique `key`, `(enabled, priority)` |
-| `refresh_tokens` | user_id, family_id, token_hash, expires_at, revoked_at, replaced_by, user_agent, ip | unique `token_hash`, `family_id`, `user_id`, TTL on `expires_at` |
 | `watch_history` | user_id, media_type, tmdb_id, title, poster_path, year, genres, season, episode, server, position_seconds, duration_seconds, last_watched_at | unique `(user_id, media_type, tmdb_id)`, `(user_id, last_watched_at desc)` |
 | `library_items` | user_id, list (`watchlist`/`favourites`), media_type, tmdb_id, title, poster_path, year, genres, rating, added_at, updated_at | unique `(user_id, list, media_type, tmdb_id)`, `(user_id, list, added_at desc)`, `(user_id, media_type, tmdb_id)` |
 | `comments` | media_type, tmdb_id, season, episode, parent_id, user_id, title, text, spoiler, like_count, reply_count, report_count, hidden, created_at, edited_at, deleted_at | `title_newest`, `title_top` (per title/episode/parent), `(parent_id, created_at)` for replies and feed, `user_id`, `report_count desc` (moderation queue) |
 | `comment_likes` | comment_id, user_id, created_at | unique `(comment_id, user_id)`, `(user_id, comment_id)` |
+| `notifications` | kind, user_id (null = everyone), comment_id, title, message, link, created_at | `(user_id, created_at desc)`, TTL on `created_at` (90 days) |
 | `comment_reports` | comment_id, user_id, reason, note, created_at | unique `(comment_id, user_id)`, `(user_id, created_at)` |
 
 ---
@@ -431,10 +430,7 @@ All settings are read from environment variables (or `.env`). [`.env.example`](.
 | Variable | Purpose |
 |----------|---------|
 | `MONGODB_URI`, `MONGODB_DB_NAME` | Database connection |
-| `JWT_SECRET_KEY` | Signs access tokens. At least 32 characters; startup fails in production if it's still the placeholder. |
-| `ACCESS_TOKEN_EXPIRE_MINUTES`, `REFRESH_TOKEN_EXPIRE_DAYS` | Token lifetimes (1–60 min, 1–90 days) |
-| `REFRESH_COOKIE_SECURE` | `true` in production (HTTPS). `false` for plain-http local dev. |
-| `REFRESH_COOKIE_SAMESITE` | `lax` when frontend and API share a site (e.g. both on `localhost`); `none` if they're on different sites (requires secure) |
+| `FIREBASE_CREDENTIALS_FILE` | Service account key (Firebase console → Project settings → Service accounts). Default `secrets/zoromv-firebase.json`, git-ignored. On Render, add it as a Secret File and set `/etc/secrets/zoromv-firebase.json`. Startup fails without it. |
 | `TMDB_API_KEY`, `TMDB_BASE_URL` | TMDB access. Stays on the server. Use `https://api.tmdb.org/3`: some ISPs (e.g. in India) block `api.themoviedb.org`. |
 | `TMDB_IMAGE_BASE_URL` | TMDB image CDN used by `/images` |
 | `CATALOG_CACHE_TTL_SECONDS` | Default cache time for TMDB responses (search and trending use shorter fixed times) |
@@ -464,9 +460,9 @@ ruff check . && ruff format --check .
 | `unit/test_common.py` | `PyObjectId`, pagination, `slugify` |
 | `unit/test_tmdb_client.py` | key injection, caching, retries (API + images), coalescing, 401 handling |
 | `unit/test_catalog_routes.py` | proxy passthrough, allowlist, validation, image streaming |
-| `unit/test_security.py` | password hashing, JWT validation (expired, tampered, alg=none, wrong type), `sv` session-version claim, config safety checks |
 | `unit/test_rate_limit.py` | limits, separate keys, window reset, `Retry-After` |
-| `unit/test_auth_service.py` | register/login rules, rotation, reuse detection, grace window, logout, disabled users, change password, log out everywhere |
+| `unit/test_auth_service.py` | first sign-in, parallel sign-ins, disabled users, Firebase errors, missing key |
+| `unit/test_image_links.py` | profile picture links: real images only, private addresses never contacted, redirects checked |
 | `unit/test_streaming_models.py` | template validation, URL building, default servers |
 | `unit/test_streaming_routes.py` | server list, sources, param rules, caching, seeding, guest vs preferred server |
 | `unit/test_comments.py` | text cleaning, episode scope, cursors, reply flattening, author/admin rules, soft delete, idempotent likes, profanity mask, reports + auto-hide, admin queue/dismiss |
@@ -474,10 +470,11 @@ ruff check . && ruff format --check .
 | `unit/test_history_service.py` | record/update/cap, isolation, import merge (newest wins, duplicates, invalid items, timestamps) |
 | `unit/test_access_policy.py` | every route classified guest/account/admin; watching never needs an account; admin routes need the admin role |
 | `integration/test_startup.py` | app boots, Mongo ready, indexes created, servers seeded |
-| `integration/test_auth_flow.py` | register → login → /users/me → preferences; refresh rotation, reuse, logout; 429 |
+| `integration/test_auth_flow.py` | Firebase sign-in → account → /users/me → preferences; guests, bad tokens and unconfirmed emails refused |
 | `integration/test_comments_flow.py` | guest read / 401 write, paging, likes + top sort, threads, edit/delete rules, feed, episode scope |
 | `integration/test_library_flow.py` | guest 401, add → list → status → remove, user isolation, unknown list / bad snapshot |
-| `integration/test_account_admin_flow.py` | change password and log out everywhere kill old access + refresh tokens; report → auto-hide → admin queue → dismiss; admin server CRUD + 403 for users; batch library status |
+| `integration/test_account_admin_flow.py` | log out everywhere kills every session; report → auto-hide → admin queue → dismiss; admin server CRUD + 403 for users; users: search, roles, blocking; all comments; stats; batch library status |
+| `integration/test_notifications_flow.py` | announcements for guests and users, read state, link rules, replies appear and vanish with the comment |
 | `integration/test_history_flow.py` | guest 401, record → list → import → delete → clear, user isolation, 50 cap |
 | `integration/test_tmdb_live.py` | real TMDB data and a real poster through the proxy |
 
@@ -509,8 +506,8 @@ one shared TMDB client. On shutdown it closes both. In production (`APP_ENV=prod
 | `/api/v1/tmdb/...` returns `502 upstream_error` | TMDB is unreachable, or `TMDB_API_KEY` is wrong (look for a `CRITICAL` log line). |
 | `/streaming/servers` returns `[]` | Every server is disabled, or the collection was emptied after startup. Run `python -m scripts.sync_streaming_servers`. |
 | A server is missing from the list | Its document failed validation; look for `Skipping invalid streaming server` in the log. |
-| Login works but `/auth/refresh` always says "Missing refresh token" | The cookie isn't being sent. Use `withCredentials: true`; check `REFRESH_COOKIE_SECURE` (must be `false` on plain http) and `REFRESH_COOKIE_SAMESITE` (`none` + secure across sites). |
-| Everyone shares one rate limit in production | The app sees the proxy's IP. Run uvicorn with `--proxy-headers --forwarded-allow-ips=<proxy ip>`. |
+| Startup fails with `Firebase service account key not found` | Put the key at `backend/secrets/zoromv-firebase.json`, or set `FIREBASE_CREDENTIALS_FILE`. |
+| Everyone shares one rate limit in production | The app sees the proxy's IP. Handled on Render; behind another proxy set `CLIENT_IP_HEADER` to a header that proxy always overwrites. |
 | Startup fails with `No replica set members match selector "Primary()"` | The Atlas cluster briefly has no primary (election or maintenance, common on the free tier). Wait a minute and start again. A ping can still succeed meanwhile. |
 | Check both connections quickly | `python -m scripts.check_connections` |
 

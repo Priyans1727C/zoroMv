@@ -115,7 +115,7 @@ export const LazyImage = memo(function LazyImage({
       {/* Lightweight placeholder */}
       {!loaded && (
        <div className="absolute inset-0 overflow-hidden bg-surface-2/40">
-          <div className="shimmer absolute inset-0" />
+          {shouldLoad && <div className="shimmer absolute inset-0" />}
         </div>
       )}
 

@@ -25,3 +25,6 @@ dist-ssr
 
 .env
 src/features/test
+
+# Service account keys never belong here (see backend/secrets)
+secrets/

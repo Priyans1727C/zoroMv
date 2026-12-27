@@ -21,7 +21,7 @@ export const fromApi = (c) => ({
   mediaType: c.media_type,
   tmdbId: c.tmdb_id,
   title: c.title,
-  name: c.is_deleted ? "[deleted]" : c.author?.display_name ?? "Unknown",
+  name: c.is_deleted ? "[deleted]" : c.author?.display_name ?? "Deleted user",
   username: c.author?.username,
   avatarUrl: c.author?.avatar_url,
   text: c.is_deleted ? "This comment was deleted." : c.text,

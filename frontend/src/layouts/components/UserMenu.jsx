@@ -5,6 +5,7 @@ import { LogIn, LogOut, Settings, ShieldCheck, User } from "lucide-react";
 
 import useAuth from "../../features/auth/hooks/useAuth";
 import useSignOut from "../../features/auth/hooks/useSignOut";
+import { handleOf, nameOf } from "../../features/account/profile";
 import Avatar from "./Avatar";
 
 /** Topbar account button: "Sign in" for guests, avatar + menu when signed in. */
@@ -53,7 +54,7 @@ export default function UserMenu() {
         aria-expanded={isOpen}
       >
         <Avatar user={user} />
-        <span className="max-w-[120px] truncate text-sm font-medium">{user.display_name}</span>
+        <span className="max-w-[120px] truncate text-sm font-medium">{nameOf(user)}</span>
       </motion.button>
 
       <AnimatePresence>
@@ -65,11 +66,11 @@ export default function UserMenu() {
             exit={{ opacity: 0, y: -6, scale: 0.98 }}
             transition={{ duration: 0.16 }}
             style={{ transformOrigin: "top right" }}
-            className="glass-panel absolute right-0 top-14 z-50 w-56 overflow-hidden rounded-2xl p-2 shadow-[0_22px_45px_rgba(0,0,0,0.55)]"
+            className="glass-panel bg-none! bg-surface! absolute right-0 top-14 z-50 w-56 overflow-hidden rounded-2xl p-2 shadow-[0_22px_45px_rgba(0,0,0,0.55)]"
           >
             <div className="px-3 py-2">
-              <p className="truncate text-sm font-semibold">{user.display_name}</p>
-              <p className="truncate text-xs text-muted-foreground">@{user.username}</p>
+              <p className="truncate text-sm font-semibold">{nameOf(user)}</p>
+              <p className="truncate text-xs text-muted-foreground">{handleOf(user)}</p>
             </div>
             <div className="my-1 h-px bg-white/10" />
             <Link role="menuitem" to="/profile" onClick={() => setIsOpen(false)} className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm hover:bg-white/10">

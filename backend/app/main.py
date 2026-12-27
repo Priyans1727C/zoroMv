@@ -20,6 +20,7 @@ from app.core.logging import setup_logging
 from app.core.middleware import register_middleware
 from app.db import mongo
 from app.db.indexes import ensure_indexes
+from app.integrations.firebase import FirebaseAuth
 from app.integrations.tmdb.client import TMDBClient
 from app.modules.streaming.repository import StreamingServerRepository
 from app.modules.streaming.service import ensure_default_servers
@@ -30,6 +31,7 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings: Settings = app.state.settings
+    app.state.firebase = FirebaseAuth(settings)  # first: a missing key stops startup at once
     db = await mongo.connect(settings)
     await ensure_indexes(db)
     await ensure_default_servers(StreamingServerRepository(db))
@@ -40,6 +42,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     await app.state.tmdb.aclose()
     await mongo.close()
+    app.state.firebase.close()
     logger.info("%s stopped", settings.app_name)
 
 
@@ -54,7 +57,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         title=f"{settings.app_name} API",
         version=__version__,
         lifespan=lifespan,
-        debug=settings.debug,
+        debug=settings.debug and not settings.is_production,
         docs_url="/docs" if docs_enabled else None,
         redoc_url="/redoc" if docs_enabled else None,
         openapi_url=f"{settings.api_v1_prefix}/openapi.json" if docs_enabled else None,

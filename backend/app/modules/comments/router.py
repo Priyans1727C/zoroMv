@@ -26,6 +26,7 @@ from app.modules.comments.schemas import (
     ReportOut,
 )
 from app.modules.comments.service import CommentService
+from app.modules.notifications.repository import NotificationRepository
 from app.modules.users.repository import UserRepository
 
 router = APIRouter(prefix="/comments", tags=["comments"])
@@ -37,7 +38,7 @@ REPORT_LIMIT, REPORT_WINDOW_SECONDS = 20, 3600
 
 
 def get_comment_service(db: DbDep) -> CommentService:
-    return CommentService(CommentRepository(db), UserRepository(db))
+    return CommentService(CommentRepository(db), UserRepository(db), NotificationRepository(db))
 
 
 CommentServiceDep = Annotated[CommentService, Depends(get_comment_service)]
@@ -126,8 +127,13 @@ async def create_comment(
 
 @router.patch("/{comment_id}", response_model=CommentOut, summary="Edit your comment")
 async def edit_comment(
-    comment_id: CommentIdDep, body: CommentUpdate, user: CurrentUserDep, service: CommentServiceDep
+    comment_id: CommentIdDep,
+    body: CommentUpdate,
+    request: Request,
+    user: CurrentUserDep,
+    service: CommentServiceDep,
 ) -> CommentOut:
+    _limit_user(request, user.id, "comment", POST_LIMIT, POST_WINDOW_SECONDS)
     return await service.edit(user, comment_id, body)
 
 

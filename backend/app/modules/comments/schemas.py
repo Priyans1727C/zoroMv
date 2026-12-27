@@ -77,7 +77,7 @@ class CommentUpdate(APIModel):
 
 class AuthorOut(APIModel):
     id: str
-    username: str
+    username: str | None  # None until they choose one
     display_name: str
     avatar_url: str | None = None
 
@@ -134,7 +134,7 @@ class ReportOut(APIModel):
 
 
 class ReportedCommentOut(CommentOut):
-    """A comment in the admin moderation queue."""
+    """A comment as admins see it, with its reports."""
 
     report_count: int
     hidden: bool

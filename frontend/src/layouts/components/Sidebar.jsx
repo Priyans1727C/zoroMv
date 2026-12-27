@@ -1,8 +1,10 @@
 import { useMemo } from "react";
 import { motion } from "framer-motion";
 import { Link, useLocation, useNavigate } from "react-router";
-import { Home, Compass, Heart, User, Settings, Play, Sparkles } from "lucide-react";
-import { PosterSkeleton,LazyImage } from "./Skeleton";
+import { Home, Clock, Compass, Heart, User, Settings, Play, ListPlus, MessagesSquare, ShieldCheck } from "lucide-react";
+import Logo from "./Logo";
+import { LazyImage } from "./Skeleton";
+import useAuth from "../../features/auth/hooks/useAuth";
 import useContinueWatching from "../../features/shared/hooks/usePlayer";
 
 
@@ -10,9 +12,13 @@ import useContinueWatching from "../../features/shared/hooks/usePlayer";
 const NAV_MAIN = [
   { key: "home", label: "Home", icon: Home, path: "/" },
   { key: "explore", label: "Explore", icon: Compass, path: "/explore" },
+  { key: "community", label: "Community", icon: MessagesSquare, path: "/community" },
+];
+
+const NAV_LIBRARY = [
+  { key: "myList", label: "My List", icon: ListPlus, path: "/my-list" },
   { key: "favourites", label: "Favourites", icon: Heart, path: "/favourites" },
-  { key: "community", label: "Community", icon: Compass, path: "/community" },
-  { key: "myList", label: "MyList", icon: Heart, path: "/my-list" },
+  { key: "continue", label: "Continue watching", icon: Clock, path: "/continue-watching" },
 ];
 
 const NAV_ACCOUNT = [
@@ -20,19 +26,20 @@ const NAV_ACCOUNT = [
   { key: "settings", label: "Settings", icon: Settings, path: "/settings" },
 ];
 
-const CONTINUE_WATCHING = [
-  { title: "Chernobyl", sub: "Episode 3", progress: 64 },
-  { title: "Snowpiercer", sub: "Episode 7", progress: 32 },
-  { title: "The Platform", sub: "55min 12sec", progress: 78 },
-  { title: "Dark Matter", sub: "Episode 1", progress: 12 },
-];
+const NAV_ADMIN = { key: "admin", label: "Admin", icon: ShieldCheck, path: "/admin" };
+
+/** The account links, plus Admin for admins. */
+const accountNav = (user) => (user?.role === "admin" ? [...NAV_ACCOUNT, NAV_ADMIN] : NAV_ACCOUNT);
 
 export default function Sidebar() {
+  const { user } = useAuth();
   const location = useLocation();
 
   const activeKey = useMemo(() => {
-    const allItems = [...NAV_MAIN, ...NAV_ACCOUNT];
-    return allItems.find((item) => item.path === location.pathname)?.key ?? "home";
+    const allItems = [...NAV_MAIN, ...NAV_LIBRARY, ...NAV_ACCOUNT, NAV_ADMIN];
+    // The lists behind "See all" and search results belong to Explore.
+    if (/^\/(browse|search)(\/|$)/.test(location.pathname)) return "explore";
+    return allItems.find((item) => item.path === location.pathname)?.key;
   }, [location.pathname]);
 
 
@@ -46,35 +53,37 @@ export default function Sidebar() {
       transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
       className="glass-panel sticky top-6 hidden h-[calc(100vh-3rem)] w-[260px] shrink-0 flex-col rounded-3xl p-6 lg:flex"
     >
-      <Link to="/" className="flex items-center gap-2 px-2">
-        <div className="grid h-9 w-9 place-items-center rounded-xl bg-primary/15">
-          <Sparkles className="h-5 w-5 text-primary" />
-        </div>
-        <h1 className="text-xl font-bold tracking-tight">
-          <span className="text-primary">Zoro</span>
-          <span>Mv</span>
-        </h1>
+      <Link to="/" aria-label="ZoroMv home" className="self-start rounded-lg px-2 outline-none focus-visible:ring-2 focus-visible:ring-primary/70">
+        <Logo />
       </Link>
 
-      <nav className="mt-10 flex flex-col gap-1">
+      <nav aria-label="Main" className="mt-8 flex flex-col gap-1">
         {NAV_MAIN.map((item) => (
           <NavButton key={item.key} item={item} isActive={item.key === activeKey} />
         ))}
       </nav>
 
-      <div className="mx-2 my-6 h-px bg-border" />
+      <div className="mx-2 my-4 h-px bg-border" />
 
-      <nav className="flex flex-col gap-1">
-        {NAV_ACCOUNT.map((item) => (
+      <nav aria-label="Library" className="flex flex-col gap-1">
+        {NAV_LIBRARY.map((item) => (
           <NavButton key={item.key} item={item} isActive={item.key === activeKey} />
         ))}
       </nav>
 
-      <div className="mt-8 flex min-h-0 flex-1 flex-col">
-        <p className="px-2 text-center text-xs font-medium uppercase tracking-widest text-muted-foreground">
-          Continue Watching
+      <div className="mx-2 my-4 h-px bg-border" />
+
+      <nav aria-label="Account" className="flex flex-col gap-1">
+        {accountNav(user).map((item) => (
+          <NavButton key={item.key} item={item} isActive={item.key === activeKey} />
+        ))}
+      </nav>
+
+      {continueItems.length > 0 && <div className="mt-6 flex min-h-0 flex-1 flex-col">
+        <p className="px-2 text-sm font-semibold">
+          Pick up where you left off
         </p>
-        <div className="scroll-hide mt-4 flex flex-col gap-3 overflow-y-auto pr-1">
+        <div className="scroll-hide mt-3 flex flex-col gap-2 overflow-y-auto pr-1">
           {continueItems.map((item, i) => (
             <motion.button
               key={`${item.mediaType}-${item.id}`}
@@ -85,16 +94,12 @@ export default function Sidebar() {
               whileHover={{ scale: 1.02 }}
               className="group flex items-center gap-3 rounded-2xl bg-surface-2/40 p-2 text-left transition-colors hover:bg-surface-2"
             >
-              <div className="relative h-12 w-16 shrink-0 overflow-hidden rounded-lg">
-                {/* <PosterSkeleton className="h-full w-full rounded-lg" /> */}
+              <div className="relative h-14 w-10 shrink-0 overflow-hidden rounded-lg">
                 <LazyImage src={item.posterUrl} alt={item.title} className="h-full w-full rounded-lg"/>
-                <div className="absolute inset-x-0 bottom-0 h-0.5 bg-white/20">
-                  <div className="h-full bg-primary" style={{ width: `${item.progress ?? 0}%` }} />
-                </div>
               </div>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold">{item.title}</p>
-                <p className="truncate text-xs text-muted-foreground">{item.mediaType ==="tv" ? `S${item.season} E${item.episode}`:"movie" }</p>
+                <p className="truncate text-xs text-muted-foreground">{item.mediaType ==="tv" ? `S${item.season} E${item.episode}`: "Movie"}</p>
               </div>
               <div className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-white/5 text-foreground/80 transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
                 <Play className="h-3 w-3 fill-current" />
@@ -102,7 +107,7 @@ export default function Sidebar() {
             </motion.button>
           ))}
         </div>
-      </div>
+      </div>}
     </motion.aside>
   );
 }
@@ -110,11 +115,11 @@ export default function Sidebar() {
 function NavButton({ item, isActive }) {
   const Icon = item.icon;
   return (
-    <Link to={item.path}>
+    <Link to={item.path} aria-current={isActive ? "page" : undefined}>
       <motion.div
         whileHover={{ x: 4 }}
         whileTap={{ scale: 0.98 }}
-        className="relative flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-medium"
+        className="relative flex items-center gap-3 rounded-2xl px-4 py-2.5 text-sm font-medium"
       >
         {isActive && (
           <motion.span
@@ -132,4 +137,4 @@ function NavButton({ item, isActive }) {
   );
 }
 
-export { NAV_MAIN, NAV_ACCOUNT };
+export { NAV_MAIN, NAV_LIBRARY, accountNav };

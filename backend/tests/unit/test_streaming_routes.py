@@ -8,13 +8,12 @@ import pytest
 from bson import ObjectId
 from fastapi import FastAPI
 
-from app.core.config import Settings
-from app.core.security import create_access_token
-from app.modules.auth.dependencies import get_user_repository
+from app.modules.auth.dependencies import get_firebase, get_user_repository
 from app.modules.streaming.models import ServerCategory, StreamingServer
 from app.modules.streaming.router import get_streaming_repository
 from app.modules.streaming.service import ensure_default_servers, invalidate_server_cache
 from app.modules.users.models import User
+from tests.fakes import FakeFirebase, bearer
 
 
 def server(key: str, priority: int, **extra: Any) -> dict[str, Any]:
@@ -69,23 +68,24 @@ class FakeUsers:
 
     def __init__(self) -> None:
         self.users: dict[str, User] = {}
+        self.firebase = FakeFirebase()
 
-    def add(self, default_server: str | None) -> User:
-        user = User.model_validate(
+    def sign_in(self, default_server: str | None) -> dict[str, str]:
+        """A signed-in viewer's request headers."""
+        self.users["uid-viewer"] = User.model_validate(
             {
                 "_id": ObjectId(),
+                "firebase_uid": "uid-viewer",
                 "email": "viewer@example.com",
                 "username": "viewer",
                 "display_name": "viewer",
-                "password_hash": "x",
                 "preferences": {"default_server": default_server},
             }
         )
-        self.users[str(user.id)] = user
-        return user
+        return bearer(self.firebase.token("viewer"))
 
-    async def get_by_id(self, user_id: str) -> User | None:
-        return self.users.get(str(user_id))
+    async def get_by_firebase_uid(self, uid: str) -> User | None:
+        return self.users.get(uid)
 
 
 @pytest.fixture
@@ -97,12 +97,8 @@ def users() -> FakeUsers:
 def app(app: FastAPI, repository: FakeRepository, users: FakeUsers) -> FastAPI:
     app.dependency_overrides[get_streaming_repository] = lambda: repository
     app.dependency_overrides[get_user_repository] = lambda: users
+    app.dependency_overrides[get_firebase] = lambda: users.firebase
     return app
-
-
-def auth_header(user: User, settings: Settings) -> dict[str, str]:
-    token, _ = create_access_token(str(user.id), "user", settings)
-    return {"Authorization": f"Bearer {token}"}
 
 
 # ------------------------------------------------------------------- /servers
@@ -230,9 +226,9 @@ async def test_guests_get_the_default_order(client: httpx.AsyncClient) -> None:
 
 
 async def test_signed_in_users_get_their_preferred_server_first(
-    client: httpx.AsyncClient, users: FakeUsers, settings: Settings
+    client: httpx.AsyncClient, users: FakeUsers
 ) -> None:
-    headers = auth_header(users.add(default_server="beta"), settings)
+    headers = users.sign_in(default_server="beta")
 
     servers = await client.get("/api/v1/streaming/servers", headers=headers)
     sources = await client.get("/api/v1/streaming/sources/movie/550", headers=headers)
@@ -242,9 +238,9 @@ async def test_signed_in_users_get_their_preferred_server_first(
 
 
 async def test_preferred_server_that_is_disabled_is_ignored(
-    client: httpx.AsyncClient, users: FakeUsers, settings: Settings
+    client: httpx.AsyncClient, users: FakeUsers
 ) -> None:
-    headers = auth_header(users.add(default_server="hidden"), settings)
+    headers = users.sign_in(default_server="hidden")
 
     response = await client.get("/api/v1/streaming/servers", headers=headers)
 

@@ -5,6 +5,7 @@ Rules:
 - Only the author can edit. The author or an admin can delete (soft delete).
 - A deleted top-level comment with replies stays as a "[deleted]" placeholder.
 - Likes are idempotent: liking twice counts once.
+- The person replied to gets a notification.
 """
 
 import logging
@@ -12,7 +13,10 @@ from datetime import timedelta
 from typing import Any
 
 from bson import ObjectId
+from pymongo.errors import PyMongoError
 
+from app.common.pagination import PageParams, paginate
+from app.common.schemas import Page
 from app.common.types import MediaType
 from app.common.utils import utcnow
 from app.core.exceptions import BadRequestError, ForbiddenError, NotFoundError
@@ -30,19 +34,28 @@ from app.modules.comments.schemas import (
     ReportedCommentOut,
     ReportOut,
 )
+from app.modules.notifications.repository import NotificationRepository
 from app.modules.users.models import User, UserRole
 from app.modules.users.repository import UserRepository
 
 logger = logging.getLogger(__name__)
+
+UNNAMED_AUTHOR = "New member"
 
 # The "Top" community feed looks at this recent window.
 TOP_FEED_WINDOW = timedelta(days=30)
 
 
 class CommentService:
-    def __init__(self, comments: CommentRepository, users: UserRepository) -> None:
+    def __init__(
+        self,
+        comments: CommentRepository,
+        users: UserRepository,
+        notifications: NotificationRepository,
+    ) -> None:
         self.comments = comments
         self.users = users
+        self.notifications = notifications
 
     # ------------------------------------------------------------- reading
 
@@ -87,6 +100,7 @@ class CommentService:
         fields: dict[str, Any] = data.model_dump(exclude={"parent_id"})
         fields["user_id"] = author.id
         fields["parent_id"] = None
+        replied_to: ObjectId | None = None
 
         if data.parent_id is not None:
             parent = await self.comments.get(data.parent_id)
@@ -101,11 +115,17 @@ class CommentService:
                 raise BadRequestError("A reply must be on the same title as its comment")
             root_id = parent.parent_id or parent.id
             fields["parent_id"] = root_id
+            replied_to = parent.user_id
             fields["title"] = data.title or parent.title
 
         comment = await self.comments.create(fields)
         if comment.parent_id is not None:
             await self.comments.change_reply_count(comment.parent_id, 1)
+        if replied_to and replied_to != author.id:
+            try:
+                await self.notifications.add_reply(replied_to, comment.id)
+            except PyMongoError:  # the reply itself is posted, so don't fail it
+                logger.exception("Couldn't notify about comment %s", comment.id)
         return (await self._present([comment], author))[0]
 
     async def edit(self, user: User, comment_id: ObjectId, data: CommentUpdate) -> CommentOut:
@@ -153,7 +173,17 @@ class CommentService:
         return ReportOut(reported=True)
 
     async def reported_queue(self, admin: User, limit: int) -> list[ReportedCommentOut]:
-        comments = await self.comments.list_reported(limit)
+        return await self._for_admin(await self.comments.list_reported(limit), admin)
+
+    async def search(
+        self, admin: User, text: str, user_id: ObjectId | None, params: PageParams
+    ) -> Page[ReportedCommentOut]:
+        comments, total = await self.comments.search(
+            text, user_id, skip=params.skip, limit=params.limit
+        )
+        return paginate(await self._for_admin(comments, admin), total, params)
+
+    async def _for_admin(self, comments: list[Comment], admin: User) -> list[ReportedCommentOut]:
         reasons = await self.comments.report_reasons([c.id for c in comments])
         presented = await self._present(comments, admin)
         return [
@@ -219,8 +249,8 @@ class CommentService:
             is_deleted=comment.is_deleted,
             author=AuthorOut(
                 id=str(author["_id"]),
-                username=author["username"],
-                display_name=author.get("display_name") or author["username"],
+                username=author.get("username"),
+                display_name=author.get("display_name") or author.get("username") or UNNAMED_AUTHOR,
                 avatar_url=author.get("avatar_url"),
             )
             if show_author

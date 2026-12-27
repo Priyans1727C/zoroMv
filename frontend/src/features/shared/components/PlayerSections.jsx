@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useState,  } from "react";
 import { Loader2, MonitorPlay, Server } from "lucide-react";
 
-import { Check, ChevronDown, Clock, ListVideo, Play } from "lucide-react";
+import { Check, ChevronDown, ListVideo, Play } from "lucide-react";
 import { useMemo } from "react";
 
 
@@ -22,7 +22,7 @@ export const fade = (delay = 0) => ({
 /*  VideoFrame — the embed player shell                                */
 /* ------------------------------------------------------------------ */
 
-export function VideoFrame({ src, serverName, latency, mediaType, contextLabel, fill = false }) {
+export function VideoFrame({ src, serverName, contextLabel, fill = false }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -36,7 +36,7 @@ export function VideoFrame({ src, serverName, latency, mediaType, contextLabel, 
      always has room on a locked 100vh panel). Movie mode passes fill=false
      and we keep the classic fixed tier heights. */
   const heightCls = fill
-    ? "h-[400px] sm:h-[500px] lg:h-full lg:min-h-0"
+    ? "aspect-video w-full lg:aspect-auto lg:h-full lg:min-h-0"
     : "h-[400px] sm:h-[500px] lg:h-[515px]";
 
   return (
@@ -46,18 +46,6 @@ export function VideoFrame({ src, serverName, latency, mediaType, contextLabel, 
       transition={{ duration: 0.7, ease: EASE }}
       className={`relative flex flex-col overflow-hidden rounded-2xl border border-white/5 bg-black/70 shadow-[0_40px_90px_-40px_rgba(0,0,0,0.9)] sm:rounded-[2rem] ${heightCls}`}
     >
-      {/* floating stream status pill */}
-      {/* floating stream status pill */}
-      <div className="pointer-events-none absolute left-4 top-4 z-30 hidden sm:flex items-center gap-2 rounded-full border border-white/10 bg-background/60 px-3 py-1.5 backdrop-blur-md">
-        <span className="relative flex h-2 w-2">
-          <span className="absolute h-full w-full animate-ping rounded-full bg-primary opacity-60" />
-          <span className="relative h-2 w-2 rounded-full bg-primary" />
-        </span>
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-white/80">
-          {contextLabel ?? (mediaType === "movie" ? "Movie" : "Series")} · {serverName}
-        </span>
-      </div>
-
       <AnimatePresence mode="wait">
         <motion.div
           key={src}
@@ -108,12 +96,9 @@ export function VideoFrame({ src, serverName, latency, mediaType, contextLabel, 
               <Loader2 size={14} className="animate-spin text-primary" />
               Connecting to
               <span className="font-semibold text-foreground">{serverName}</span>
-              {latency ? (
-                <span className="text-xs text-muted-foreground/70">· ~{latency}ms</span>
-              ) : null}
             </div>
             {contextLabel ? (
-              <div className="-mt-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-primary/70">
+              <div className="-mt-1 text-xs text-muted-foreground">
                 {contextLabel}
               </div>
             ) : null}
@@ -151,20 +136,10 @@ export function ServerSelector({
       className="glass-panel rounded-2xl p-4"
     >
       <div className="mb-3 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <div className="grid h-8 w-8 place-items-center rounded-lg bg-primary/15 text-primary">
-            <Server size={16} />
-          </div>
-
-          <div>
-            <div className="text-sm font-semibold">
-              Servers
-            </div>
-
-            <div className="hidden text-[11px] text-muted-foreground sm:block">
-              If one server fails, try another
-            </div>
-          </div>
+        <div className="flex min-w-0 items-center gap-2.5">
+          <Server size={18} className="shrink-0 text-primary" />
+          <h2 className="text-sm font-semibold">Servers</h2>
+          <p className="hidden truncate text-xs text-muted-foreground sm:block">If one doesn't play, try another.</p>
         </div>
 
         {/* Category Tabs */}
@@ -177,7 +152,7 @@ export function ServerSelector({
                 key={tab}
                 type="button"
                 onClick={() => setCategory(tab)}
-                className={`relative rounded-full px-4 py-1 text-[11px] font-bold uppercase transition-colors duration-200 ${
+                className={`relative rounded-full px-4 py-1.5 text-xs font-bold uppercase transition-colors duration-200 ${
                   active
                     ? "text-primary-foreground"
                     : "text-muted-foreground hover:text-foreground"
@@ -204,48 +179,23 @@ export function ServerSelector({
         </div>
       </div>
 
-      {/* Server Grid */}
-      <div className="grid grid-cols-3 gap-1 sm:grid-cols-5 md:grid-cols-8 lg:grid-cols-10">
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Server">
         {filteredServers.map((server) => {
-          const Icon = server.icon;
-
-          // Highlight only if this server is actually selected
-          const serverId = server.key ?? server.name;
-          const isSelected = value === serverId;
-
+          const isSelected = value === server.key;
           return (
             <button
-              key={serverId}
+              key={server.key}
               type="button"
-              onClick={() => onChange(serverId)}
-              className={`group flex flex-col items-center justify-center gap-1 rounded-xl border p-2.5 transition-all duration-200 outline-none focus-visible:ring-2 focus-visible:ring-primary/50 ${
+              onClick={() => onChange(server.key)}
+              aria-pressed={isSelected}
+              className={`inline-flex min-h-10 items-center gap-2 rounded-full border px-4 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary/70 ${
                 isSelected
-                  ? "border-primary/50 bg-primary/10 ring-1 ring-primary/20"
-                  : "border-white/5 bg-white/[0.02] hover:border-white/10 hover:bg-white/[0.08]"
+                  ? "border-primary bg-primary/10 text-primary"
+                  : "border-white/10 bg-white/5 text-foreground/80 hover:border-white/20 hover:text-foreground"
               }`}
             >
-              <Icon
-                size={18}
-                className={
-                  isSelected
-                    ? "text-primary"
-                    : "text-muted-foreground transition-colors group-hover:text-foreground"
-                }
-              />
-
-              <div className="w-full truncate text-center text-xs font-semibold">
-                {server.name}
-              </div>
-
-              <div
-                className={`text-[9px] font-semibold uppercase tracking-widest ${
-                  isSelected
-                    ? "text-primary"
-                    : "text-muted-foreground/60"
-                }`}
-              >
-                {isSelected ? "ONLINE" : server.ms ? `${server.ms}ms` : "READY"}
-              </div>
+              {isSelected && <Play size={12} className="fill-current" />}
+              {server.name}
             </button>
           );
         })}
@@ -299,19 +249,8 @@ function EqBars() {
   );
 }
 
-/* stable partial-progress value for an unwatched episode */
-function episodeProgress(ep) {
-  if (ep.watched) return 100;
-  const slot = ep.episodeNumber % 3;
-  if (slot !== 2) return 0;
-  return 28 + ((ep.episodeNumber * 13) % 52);
-}
-
 /* ─── one episode row ───────────────────────────────────────────── */
 function EpisodeCard({ ep, season, active, index = 0, onPlay }) {
-  const progress = episodeProgress(ep);
-  const inProgress = progress > 0 && progress < 100;
-
   return (
     <motion.li
       layout
@@ -351,7 +290,7 @@ function EpisodeCard({ ep, season, active, index = 0, onPlay }) {
         </span>
 
         {/* thumbnail */}
-        <div className="relative aspect-video w-28 shrink-0 overflow-hidden rounded-xl border border-white/[0.05] sm:w-44 lg:w-32 lg:rounded-lg">
+        <div className="relative aspect-video w-28 shrink-0 overflow-hidden rounded-xl border border-white/[0.05] sm:w-44 lg:w-28 lg:rounded-lg">
           {ep.episodePosterUrl ? (
             <img 
               src={ep.episodePosterUrl} 
@@ -367,9 +306,9 @@ function EpisodeCard({ ep, season, active, index = 0, onPlay }) {
 
           {/* now-playing pill */}
           {active && (
-            <span className="absolute left-1.5 top-1.5 inline-flex items-center gap-1.5 rounded-full bg-primary px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-widest text-primary-foreground shadow">
+            <span className="absolute left-1.5 top-1.5 inline-flex items-center gap-1.5 rounded-full bg-primary px-2 py-0.5 text-[10px] font-semibold text-primary-foreground shadow">
               <EqBars />
-              Live
+              Playing
             </span>
           )}
 
@@ -378,16 +317,6 @@ function EpisodeCard({ ep, season, active, index = 0, onPlay }) {
             <span className="absolute right-1.5 top-1.5 grid h-5 w-5 place-items-center rounded-full bg-primary/90 text-primary-foreground shadow-sm">
               <Check size={12} strokeWidth={3} />
             </span>
-          )}
-
-          {/* in-progress bar */}
-          {inProgress && (
-            <div className="absolute inset-x-0 bottom-0 h-1 bg-white/20">
-              <div
-                className="h-full bg-primary"
-                style={{ width: `${progress}%` }}
-              />
-            </div>
           )}
 
           {/* hover play overlay */}
@@ -402,29 +331,13 @@ function EpisodeCard({ ep, season, active, index = 0, onPlay }) {
           </span>
         </div>
 
-        {/* text */}
         <div className="min-w-0 flex-1">
-          <div className="flex items-center justify-between gap-2">
-            <h4
-              className={`truncate text-sm font-bold sm:text-base lg:text-[13px] ${
-                active
-                  ? "text-foreground"
-                  : "text-foreground group-hover:text-foreground"
-              }`}
-            >
-              <span className="mr-2 font-bold text-muted-foreground sm:hidden">
-                E{ep.episodeNumber}
-              </span>
-              {ep.name}
-            </h4>
-            <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground lg:text-[11px]">
-              <Clock size={12} className="lg:h-3 lg:w-3" />
-              {ep.runtime}
-            </span>
-          </div>
-          <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground sm:text-sm lg:mt-0.5 lg:text-[11px] lg:leading-snug">
-            {ep.overview}
-          </p>
+          <h3 className="line-clamp-2 text-sm font-semibold leading-snug">
+            <span className="text-muted-foreground sm:hidden">{ep.episodeNumber}. </span>
+            {ep.name}
+          </h3>
+          {ep.runtime > 0 && <p className="mt-1 text-xs text-muted-foreground">{ep.runtime} min</p>}
+          <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground lg:hidden">{ep.overview}</p>
         </div>
       </button>
     </motion.li>
@@ -432,27 +345,12 @@ function EpisodeCard({ ep, season, active, index = 0, onPlay }) {
 }
 
 /* ─── main export ───────────────────────────────────────────────── */
-/* ─── main export ───────────────────────────────────────────────── */
-// Update props to accept the split states
 export function EpisodesSection({ series, listSeason, playingSeason, playingEpisode, onSeasonChange, onPlay }) {
   const seasons = series?.seasons ?? [];
   
   // The current UI list resolves around the listSeason
   const current = seasons.find((s) => s.number === listSeason) ?? seasons[0];
   const eps = current?.episodes ?? [];
-
-  /* watched count for the current season */
-  const watchedCount = useMemo(() => eps.filter((e) => e.watched).length, [eps]);
-
-  /* first unwatched episode that is NOT the one currently playing */
-  const continueEp = useMemo(() => {
-    const first = eps.find((e) => !e.watched);
-    // Ensure we don't suggest an episode that is actively playing
-    const isCurrentlyPlaying = playingSeason === current.number && first?.episodeNumber === playingEpisode;
-    return first && !isCurrentlyPlaying ? first : null;
-  }, [eps, playingSeason, playingEpisode, current?.number]);
-
-  const allWatched = eps.length > 0 && watchedCount === eps.length;
 
   return (
     <motion.section
@@ -462,16 +360,9 @@ export function EpisodesSection({ series, listSeason, playingSeason, playingEpis
       <div className="space-y-4 sm:space-y-5 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:space-y-3">
         {/* header */}
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 lg:mb-3">
-          <div className="flex items-center gap-2">
-            <div className="grid h-8 w-8 place-items-center rounded-lg bg-primary/15 text-primary lg:h-7 lg:w-7">
-              <ListVideo size={16} className="lg:h-3.5 lg:w-3.5" />
-            </div>
-            <div>
-              <h2 className="text-sm font-semibold">Episodes</h2>
-              <p className="hidden text-[11px] text-muted-foreground sm:block">
-                Select an episode to start watching
-              </p>
-            </div>
+          <div className="flex items-center gap-2.5">
+            <ListVideo size={18} className="text-primary" />
+            <h2 className="text-sm font-semibold">Episodes</h2>
           </div>
 
           <label className="relative inline-block shrink-0">
@@ -487,15 +378,12 @@ export function EpisodesSection({ series, listSeason, playingSeason, playingEpis
                 </option>
               ))}
             </select>
-            {/* SVG hidden for brevity */}
              <ChevronDown
               size={14}
               className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
             />
           </label>
         </div>
-
-        {/* continue watching banner code unchanged... */}
 
         {/* episode list */}
         <div

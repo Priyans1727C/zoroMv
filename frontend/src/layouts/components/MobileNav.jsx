@@ -1,14 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Link, useLocation, useNavigate } from "react-router";
-import { Search, X, ChevronRight, Menu, Sparkles, Loader2, LogIn, LogOut, Settings } from "lucide-react";
-import { NAV_MAIN, NAV_ACCOUNT } from "./Sidebar";
+import { Search, X, ChevronRight, Menu, Loader2, LogIn, LogOut, Settings, Bell } from "lucide-react";
+import { NAV_MAIN, NAV_LIBRARY, accountNav } from "./Sidebar";
 import { PosterSkeleton } from "./Skeleton";
 
 import { useSearchHome } from "../../features/home/hooks/useHome";
 import { applyPersonFilter } from "./topbarHelper";
+import { handleOf, nameOf } from "../../features/account/profile";
+import Logo, { LogoMark } from "./Logo";
 import Avatar from "./Avatar";
 import useSignOut from "../../features/auth/hooks/useSignOut";
+import useNotifications from "../../features/notifications/hooks/useNotifications";
 import useAuth from "../../features/auth/hooks/useAuth";
 
 /** Bottom of the drawer: "Sign in" for guests, the account and sign-out when signed in. */
@@ -36,8 +39,8 @@ function MobileAccount({ onClose }) {
       <Link to="/profile" onClick={onClose} className="flex items-center gap-3">
         <Avatar user={user} className="h-10 w-10 text-sm" />
         <div className="min-w-0">
-          <p className="truncate text-sm font-semibold">{user.display_name}</p>
-          <p className="truncate text-xs text-muted-foreground">@{user.username}</p>
+          <p className="truncate text-sm font-semibold">{nameOf(user)}</p>
+          <p className="truncate text-xs text-muted-foreground">{handleOf(user)}</p>
         </div>
       </Link>
       <div className="mt-3 flex gap-2">
@@ -76,8 +79,13 @@ function useDebounce(value, ms = 300) {
   return d;
 }
 
+// The phone header has no bell, so the drawer links to the page.
+const NAV_NOTIFICATIONS = { key: "notifications", label: "Notifications", icon: Bell, path: "/notifications" };
+
 /* ── Main ── */
 export default function MobileNav({ open, onToggle, onClose }) {
+  const { user } = useAuth();
+  const { unreadCount } = useNotifications();
   const [searchOpen, setSearchOpen] = useState(false);
   const [raw, setRaw] = useState("");
   const [size, setSize] = useState({ w: 320, h: 180 });
@@ -138,8 +146,7 @@ export default function MobileNav({ open, onToggle, onClose }) {
     const q = raw.trim();
     if (!q) return;
     setSearchOpen(false);
-    // Updated routing logic to use standard encodeURIComponent
-    navigate(`browse/search_all?search_query=${encodeURIComponent(q)}`);
+    navigate(`/search?q=${encodeURIComponent(q)}`);
   };
 
   const clip = useMemo(() => panelPath(size.w, size.h), [size]);
@@ -158,8 +165,9 @@ export default function MobileNav({ open, onToggle, onClose }) {
                 {open ? <X className="h-3 w-3 sm:h-3.5 sm:w-3.5" strokeWidth={2.5} /> : <Menu className="h-3 w-3 sm:h-3.5 sm:w-3.5" strokeWidth={2.5} />}
               </motion.div>
             </button>
-            <Link key="brandName" to="/">
-            <span className="mx-1 truncate bg-gradient-to-r from-white via-teal-200 to-teal-400 bg-clip-text text-center text-sm font-black tracking-wider text-transparent drop-shadow-[0_0_8px_rgba(45,212,191,0.5)] sm:text-base sm:tracking-widest">zoroMv</span>
+            <Link key="brandName" to="/" className="flex items-center gap-1" aria-label="ZoroMv home">
+              <LogoMark className="h-6 w-6 sm:h-7 sm:w-7" />
+            <span className="truncate bg-gradient-to-r from-white via-teal-200 to-teal-400 bg-clip-text text-center text-sm font-black tracking-wider text-transparent drop-shadow-[0_0_8px_rgba(45,212,191,0.5)] sm:text-base sm:tracking-widest">ZoroMv</span>
             </Link>
             <button onClick={() => { setSearchOpen((v) => !v); onClose?.(); }} aria-label="Search" className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-teal-400 to-teal-600 text-teal-950 shadow-lg shadow-teal-400/30 transition-all duration-300 hover:scale-110 hover:shadow-teal-400/50 sm:h-7 sm:w-7">
               <motion.div animate={{ rotate: searchOpen ? 90 : 0, scale: searchOpen ? 0.9 : 1 }} transition={{ duration: 0.3 }}>
@@ -213,10 +221,11 @@ export default function MobileNav({ open, onToggle, onClose }) {
                         {results.map((item, i) => (
                           <motion.a
                             key={item.id}
-                            href="#"
+                            href={`/find/${item.type}/${item.id}`}
                             onClick={(e) => {
                               e.preventDefault();
-                              submit();
+                              setSearchOpen(false);
+                              navigate(`/find/${item.type}/${item.id}`);
                             }}
                             initial={{ opacity: 0, x: -6 }}
                             animate={{ opacity: 1, x: 0 }}
@@ -282,18 +291,16 @@ export default function MobileNav({ open, onToggle, onClose }) {
             <motion.aside initial={{ x: "-100%" }} animate={{ x: 0 }} exit={{ x: "-100%" }} transition={{ type: "spring", stiffness: 320, damping: 34 }}
               className="glass-panel fixed inset-y-0 left-0 z-[70] flex w-[270px] flex-col rounded-r-3xl p-6 lg:hidden">
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <div className="grid h-9 w-9 place-items-center rounded-xl bg-primary/15"><Sparkles className="h-5 w-5 text-primary" /></div>
-                  <h1 className="text-xl font-bold tracking-tight"><span className="text-primary">Zoro</span><span>Mv</span></h1>
-                </div>
+                <Logo />
                 <button onClick={onClose} aria-label="Close" className="rounded-xl p-2 hover:bg-white/5"><X className="h-5 w-5" /></button>
               </div>
               <nav className="mt-8 flex flex-1 flex-col gap-1 overflow-y-auto">
-                {[...NAV_MAIN, "divider", ...NAV_ACCOUNT].map((item, i) =>
-                  item === "divider" ? <div key={i} className="mx-2 my-4 h-px bg-border" />
+                {[...NAV_MAIN, NAV_NOTIFICATIONS, "divider", ...NAV_LIBRARY, "divider", ...accountNav(user)].map((item, i) =>
+                  item === "divider" ? <div key={i} className="mx-2 my-3 h-px shrink-0 bg-border" />
                     : <Link key={item.key} to={item.path} onClick={onClose}>
                       <div className={`flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-medium transition-colors ${location.pathname === item.path ? "bg-primary/10 text-primary ring-1 ring-primary/30" : "text-foreground/80 hover:bg-white/5 hover:text-foreground"}`}>
                         <item.icon className="h-5 w-5" />{item.label}
+                        {item === NAV_NOTIFICATIONS && unreadCount > 0 && <span className="ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1 text-[11px] font-bold text-primary-foreground">{unreadCount}</span>}
                       </div>
                     </Link>
                 )}

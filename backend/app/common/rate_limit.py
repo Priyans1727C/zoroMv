@@ -4,13 +4,15 @@ Counts live in memory (one limiter per app, on app.state), which is right for a
 single process. With several workers each keeps its own counts, so the
 effective limit is multiplied; move this to Redis in Phase 7.
 
-Behind a reverse proxy, run uvicorn with --proxy-headers so request.client.host
-is the real client IP rather than the proxy's.
+Behind a proxy every request comes from the proxy's address, so the visitor's is read from
+the header in settings.trusted_ip_header (automatic on Render, else CLIENT_IP_HEADER).
+X-Forwarded-For is not used: visitors can put any address in it.
 """
 
 import math
 import time
 from collections.abc import Callable, Coroutine
+from ipaddress import IPv6Address, IPv6Network, ip_address
 from typing import Any
 
 from fastapi import Request
@@ -42,6 +44,21 @@ class RateLimiter:
         self._counts.clear()
 
 
+def client_address(request: Request) -> str:
+    """Who to count a request against."""
+    header = request.app.state.settings.trusted_ip_header
+    value = request.headers.get(header) if header else None
+    value = value or (request.client.host if request.client else "unknown")
+    try:
+        address = ip_address(value)
+    except ValueError:
+        return value[:64]
+    if isinstance(address, IPv6Address):
+        # One home connection has a whole /64 and could change address for every request.
+        return str(IPv6Network((address, 64), strict=False))
+    return str(address)
+
+
 def rate_limit(
     scope: str, *, limit: int, window_seconds: int
 ) -> Callable[[Request], Coroutine[Any, Any, None]]:
@@ -52,7 +69,6 @@ def rate_limit(
 
     async def dependency(request: Request) -> None:
         limiter: RateLimiter = request.app.state.rate_limiter
-        client_ip = request.client.host if request.client else "unknown"
-        limiter.hit(f"{scope}:{client_ip}", limit, window_seconds)
+        limiter.hit(f"{scope}:{client_address(request)}", limit, window_seconds)
 
     return dependency

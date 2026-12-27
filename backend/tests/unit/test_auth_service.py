@@ -1,91 +1,49 @@
-"""AuthService against in-memory repositories: the session rules, without a database."""
+"""AuthService and the Firebase client, without a database or the network."""
 
-from datetime import timedelta
 from typing import Any
 
 import pytest
 from bson import ObjectId
+from firebase_admin import auth
 from pymongo.errors import DuplicateKeyError
 
-from app.common.utils import utcnow
 from app.core.config import Settings
-from app.core.exceptions import BadRequestError, ConflictError, ForbiddenError, UnauthorizedError
-from app.core.security import decode_access_token, hash_token
-from app.modules.auth import service as service_module
-from app.modules.auth.schemas import ChangePasswordIn, LoginIn, RegisterIn
-from app.modules.auth.service import AuthService, ClientInfo
+from app.core.exceptions import ForbiddenError, ServiceUnavailableError, UnauthorizedError
+from app.integrations.firebase import FirebaseAuth, FirebaseIdentity
+from app.modules.auth.service import AuthService
 from app.modules.users.models import User
-
-CLIENT = ClientInfo(user_agent="pytest", ip="127.0.0.1")
-PASSWORD = "s3cret-password"
+from tests.fakes import FakeFirebase
 
 
 class FakeUsers:
     def __init__(self) -> None:
-        self.docs: dict[ObjectId, dict[str, Any]] = {}
+        self.docs: list[dict[str, Any]] = []
+
+    def _find(self, field: str, value: Any) -> User | None:
+        doc = next((d for d in self.docs if d[field] == value), None)
+        return User.model_validate(doc) if doc else None
 
     async def create(self, data: dict[str, Any]) -> User:
-        for field in ("email", "username"):
-            if any(d[field] == data[field] for d in self.docs.values()):
+        for field in ("firebase_uid", "email"):
+            if self._find(field, data[field]):
                 raise DuplicateKeyError("dup", 11000, {"keyPattern": {field: 1}})
-        doc = {**data, "_id": ObjectId(), "created_at": utcnow(), "updated_at": utcnow()}
-        self.docs[doc["_id"]] = doc
-        return User.model_validate(doc)
+        self.docs.append({**data, "_id": ObjectId()})
+        return User.model_validate(self.docs[-1])
 
-    async def get_by_id(self, user_id: Any) -> User | None:
-        doc = self.docs.get(ObjectId(user_id))
-        return User.model_validate(doc) if doc else None
+    async def get_by_firebase_uid(self, uid: str) -> User | None:
+        return self._find("firebase_uid", uid)
 
     async def get_by_email(self, email: str) -> User | None:
-        doc = next((d for d in self.docs.values() if d["email"] == email.lower()), None)
-        return User.model_validate(doc) if doc else None
+        return self._find("email", email)
 
-    async def record_login(self, user_id: ObjectId, *, new_password_hash: str | None) -> None:
-        self.docs[user_id]["last_login_at"] = utcnow()
-
-    async def bump_session_version(self, user_id: ObjectId, fields: dict | None = None) -> User:
-        doc = self.docs[user_id]
-        doc.update(fields or {})
-        doc["session_version"] = doc.get("session_version", 0) + 1
+    async def update(self, user_id: ObjectId, fields: dict[str, Any]) -> User:
+        doc = next(d for d in self.docs if d["_id"] == user_id)
+        doc.update(fields)
         return User.model_validate(doc)
 
 
-class FakeTokens:
-    def __init__(self) -> None:
-        self.docs: dict[str, dict[str, Any]] = {}
-
-    async def create(self, **doc: Any) -> None:
-        self.docs[doc["token_hash"]] = {**doc, "revoked_at": None, "replaced_by": None}
-
-    async def rotate(self, token_hash: str, new_token_hash: str) -> dict[str, Any] | None:
-        doc = self.docs.get(token_hash)
-        if doc is None or doc["revoked_at"] is not None:
-            return None
-        before = dict(doc)
-        doc.update(revoked_at=utcnow(), replaced_by=new_token_hash)
-        return before
-
-    async def get(self, token_hash: str) -> dict[str, Any] | None:
-        return self.docs.get(token_hash)
-
-    async def revoke_family(self, family_id: str) -> int:
-        count = 0
-        for doc in self.docs.values():
-            if doc["family_id"] == family_id and doc["revoked_at"] is None:
-                doc["revoked_at"] = utcnow()
-                count += 1
-        return count
-
-    async def revoke_all_for_user(self, user_id: ObjectId) -> int:
-        count = 0
-        for doc in self.docs.values():
-            if doc["user_id"] == user_id and doc["revoked_at"] is None:
-                doc["revoked_at"] = utcnow()
-                count += 1
-        return count
-
-    def active(self) -> list[dict[str, Any]]:
-        return [d for d in self.docs.values() if d["revoked_at"] is None]
+def identity(uid: str = "u1", email: str = "neo@example.com", **extra: Any) -> FirebaseIdentity:
+    return FirebaseIdentity(uid=uid, email=email, email_verified=True, auth_time=100, **extra)
 
 
 @pytest.fixture
@@ -94,229 +52,105 @@ def users() -> FakeUsers:
 
 
 @pytest.fixture
-def tokens() -> FakeTokens:
-    return FakeTokens()
+def service(users: FakeUsers) -> AuthService:
+    return AuthService(users, FakeFirebase())  # type: ignore[arg-type]
 
 
-@pytest.fixture
-def service(users: FakeUsers, tokens: FakeTokens, settings: Settings) -> AuthService:
-    return AuthService(users, tokens, settings)  # type: ignore[arg-type]
+async def test_email_sign_up_leaves_the_names_to_the_user(service: AuthService) -> None:
+    user = await service.sign_in(identity())
+
+    assert user.username is None and user.display_name is None
 
 
-async def register(service: AuthService, email: str = "Neo@Example.com", username: str = "neo"):
-    return await service.register(
-        RegisterIn(email=email, username=username, password=PASSWORD), CLIENT
-    )
+async def test_google_name_and_picture_are_used(service: AuthService) -> None:
+    picture = "https://lh3.googleusercontent.com/a/z=s96-c"
+    user = await service.sign_in(identity(name="Zoë Bell", picture=picture))
 
-
-# ------------------------------------------------------------ register / login
-
-
-async def test_register_normalises_and_starts_a_session(
-    service: AuthService, tokens: FakeTokens, settings: Settings
-) -> None:
-    session = await register(service, username="Neo_1")
-
-    assert session.user.email == "neo@example.com"
-    assert session.user.username == "neo_1"
-    assert session.user.display_name == "neo_1"
-    assert session.user.password_hash != PASSWORD
-    assert decode_access_token(session.access_token, settings).user_id == str(session.user.id)
-    assert len(tokens.active()) == 1
-    assert session.refresh_token not in tokens.docs  # only the hash is stored
+    assert user.display_name == "Zoë Bell" and user.avatar_url == picture
 
 
 @pytest.mark.parametrize(
-    ("email", "username", "field"),
-    [("neo@example.com", "other", "email"), ("other@example.com", "neo", "username")],
+    "picture",
+    [
+        "https://x.test/z.png",
+        "http://lh3.googleusercontent.com/a",
+        "https://x.test/.googleusercontent.com",
+    ],
 )
-async def test_register_conflicts(service: AuthService, email: str, username: str, field: str):
-    await register(service)
+async def test_other_pictures_are_dropped(service: AuthService, picture: str) -> None:
+    user = await service.sign_in(identity(picture=picture))
 
-    with pytest.raises(ConflictError) as exc_info:
-        await register(service, email=email, username=username)
-    assert exc_info.value.details == {"field": field}
+    assert user.avatar_url is None
 
 
-async def test_login(service: AuthService) -> None:
-    await register(service)
+async def test_same_email_with_a_new_uid_keeps_the_account(
+    service: AuthService, users: FakeUsers
+) -> None:
+    first = await service.sign_in(identity("old"))
+    second = await service.sign_in(identity("new"))
 
-    session = await service.login(LoginIn(email="NEO@example.com", password=PASSWORD), CLIENT)
-
-    assert session.user.username == "neo"
-
-
-async def test_wrong_password_and_unknown_email_look_identical(service: AuthService) -> None:
-    await register(service)
-
-    with pytest.raises(UnauthorizedError) as wrong_password:
-        await service.login(LoginIn(email="neo@example.com", password="nope"), CLIENT)
-    with pytest.raises(UnauthorizedError) as unknown_email:
-        await service.login(LoginIn(email="ghost@example.com", password="nope"), CLIENT)
-
-    assert wrong_password.value.message == unknown_email.value.message
+    assert second.id == first.id and second.firebase_uid == "new" and len(users.docs) == 1
 
 
-async def test_disabled_account_cannot_log_in(service: AuthService, users: FakeUsers) -> None:
-    session = await register(service)
-    users.docs[session.user.id]["is_active"] = False
+async def test_parallel_first_sign_ins_share_one_account(
+    service: AuthService, users: FakeUsers, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    winner = await service.sign_in(identity())
+    assert (await service._create(identity())).id == winner.id
+
+
+async def test_disabled_account_is_refused(service: AuthService, users: FakeUsers) -> None:
+    await service.sign_in(identity())
+    users.docs[0]["is_active"] = False
 
     with pytest.raises(ForbiddenError):
-        await service.login(LoginIn(email="neo@example.com", password=PASSWORD), CLIENT)
+        await service.sign_in(identity())
 
 
-# --------------------------------------------------------------------- refresh
+# ------------------------------------------------------------- Firebase client
 
 
-async def test_refresh_rotates_the_token(service: AuthService, tokens: FakeTokens) -> None:
-    first = await register(service)
-
-    second = await service.refresh(first.refresh_token, CLIENT)
-
-    assert second.refresh_token != first.refresh_token
-    assert [d["token_hash"] for d in tokens.active()] == [hash_token(second.refresh_token)]
-    old = tokens.docs[hash_token(first.refresh_token)]
-    assert old["replaced_by"] == hash_token(second.refresh_token)
+@pytest.fixture
+def firebase() -> FirebaseAuth:
+    client = FirebaseAuth.__new__(FirebaseAuth)  # skip loading a real key
+    client._app = None
+    return client
 
 
-async def test_reuse_right_after_rotation_is_tolerated(
-    service: AuthService, tokens: FakeTokens
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        (auth.ExpiredIdTokenError("x", None), UnauthorizedError),
+        (auth.InvalidIdTokenError("x"), UnauthorizedError),
+        (ValueError("empty"), UnauthorizedError),
+        (auth.CertificateFetchError("x", None), ServiceUnavailableError),
+    ],
+)
+async def test_firebase_errors_are_translated(
+    firebase: FirebaseAuth, monkeypatch: pytest.MonkeyPatch, error: Exception, expected: type
 ) -> None:
-    """Two tabs refreshing together: the loser gets a 401 but the session survives."""
-    first = await register(service)
-    second = await service.refresh(first.refresh_token, CLIENT)
+    def fail(*_args: Any, **_kwargs: Any) -> None:
+        raise error
 
-    with pytest.raises(UnauthorizedError, match="already used"):
-        await service.refresh(first.refresh_token, CLIENT)
-
-    await service.refresh(second.refresh_token, CLIENT)  # still works
+    monkeypatch.setattr(auth, "verify_id_token", fail)
+    with pytest.raises(expected):
+        await firebase.verify("t")
 
 
-async def test_reuse_after_grace_period_revokes_the_whole_family(
-    service: AuthService, tokens: FakeTokens, monkeypatch: pytest.MonkeyPatch
+async def test_claims_are_read_strictly(
+    firebase: FirebaseAuth, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(service_module, "REUSE_GRACE_SECONDS", 0)
-    first = await register(service)
-    second = await service.refresh(first.refresh_token, CLIENT)
+    claims = {"uid": "u", "email": "Neo@Example.com", "auth_time": 5}
+    monkeypatch.setattr(auth, "verify_id_token", lambda *_a, **_k: claims)
+    result = await firebase.verify("t")
+    assert result.email == "neo@example.com" and result.email_verified is False
 
-    with pytest.raises(UnauthorizedError, match="log in again"):
-        await service.refresh(first.refresh_token, CLIENT)  # attacker replays the stolen token
-
-    assert tokens.active() == []
+    claims.pop("email")
     with pytest.raises(UnauthorizedError):
-        await service.refresh(second.refresh_token, CLIENT)  # legitimate device is out too
+        await firebase.verify("t")
 
 
-async def test_other_devices_are_unaffected_by_a_revoked_family(
-    service: AuthService, tokens: FakeTokens, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(service_module, "REUSE_GRACE_SECONDS", 0)
-    laptop = await register(service)
-    phone = await service.login(LoginIn(email="neo@example.com", password=PASSWORD), CLIENT)
-
-    await service.refresh(laptop.refresh_token, CLIENT)
-    with pytest.raises(UnauthorizedError):
-        await service.refresh(laptop.refresh_token, CLIENT)
-
-    await service.refresh(phone.refresh_token, CLIENT)
-
-
-async def test_expired_refresh_token(service: AuthService, tokens: FakeTokens) -> None:
-    session = await register(service)
-    tokens.docs[hash_token(session.refresh_token)]["expires_at"] = utcnow() - timedelta(seconds=1)
-
-    with pytest.raises(UnauthorizedError, match="expired"):
-        await service.refresh(session.refresh_token, CLIENT)
-
-
-@pytest.mark.parametrize("token", [None, "", "made-up-token"])
-async def test_missing_or_unknown_refresh_token(service: AuthService, token: str | None) -> None:
-    with pytest.raises(UnauthorizedError):
-        await service.refresh(token, CLIENT)
-
-
-async def test_refresh_fails_for_disabled_user(service: AuthService, users: FakeUsers) -> None:
-    session = await register(service)
-    users.docs[session.user.id]["is_active"] = False
-
-    with pytest.raises(UnauthorizedError):
-        await service.refresh(session.refresh_token, CLIENT)
-
-
-# ---------------------------------------------------------------------- logout
-
-
-async def test_logout_ends_the_session_without_a_reuse_alarm(
-    service: AuthService, tokens: FakeTokens, caplog: pytest.LogCaptureFixture
-) -> None:
-    session = await register(service)
-
-    await service.logout(session.refresh_token)
-
-    assert tokens.active() == []
-    with pytest.raises(UnauthorizedError, match="Session ended"):
-        await service.refresh(session.refresh_token, CLIENT)
-    assert "reuse" not in caplog.text
-
-
-@pytest.mark.parametrize("token", [None, "unknown"])
-async def test_logout_is_idempotent(service: AuthService, token: str | None) -> None:
-    await service.logout(token)
-
-
-# ------------------------------------------------------------ account security
-
-
-async def _two_devices(service: AuthService):
-    first = await service.register(
-        RegisterIn(email="sam@example.com", username="sam", password=PASSWORD), CLIENT
-    )
-    second = await service.login(LoginIn(email="sam@example.com", password=PASSWORD), CLIENT)
-    return first, second
-
-
-async def test_change_password_signs_out_other_devices(
-    service: AuthService, tokens: FakeTokens, settings: Settings
-) -> None:
-    first, _second = await _two_devices(service)
-    assert len(tokens.active()) == 2
-
-    session = await service.change_password(
-        first.user,
-        ChangePasswordIn(current_password=PASSWORD, new_password="brand-new-password"),
-        CLIENT,
-    )
-
-    assert len(tokens.active()) == 1  # only the fresh session for this device
-    assert session.user.session_version == 1
-    assert decode_access_token(session.access_token, settings).session_version == 1
-    with pytest.raises(UnauthorizedError):
-        await service.refresh(first.refresh_token, CLIENT)
-    with pytest.raises(UnauthorizedError):
-        await service.login(LoginIn(email="sam@example.com", password=PASSWORD), CLIENT)
-    await service.login(LoginIn(email="sam@example.com", password="brand-new-password"), CLIENT)
-
-
-async def test_change_password_checks_current_and_difference(service: AuthService) -> None:
-    first, _ = await _two_devices(service)
-    with pytest.raises(BadRequestError) as wrong:
-        await service.change_password(
-            first.user,
-            ChangePasswordIn(current_password="nope", new_password="brand-new-password"),
-            CLIENT,
-        )
-    assert wrong.value.details == {"field": "current_password"}
-    with pytest.raises(BadRequestError):
-        await service.change_password(
-            first.user, ChangePasswordIn(current_password=PASSWORD, new_password=PASSWORD), CLIENT
-        )
-
-
-async def test_logout_everywhere_revokes_all(service: AuthService, tokens: FakeTokens) -> None:
-    first, second = await _two_devices(service)
-    await service.logout_everywhere(first.user)
-
-    assert tokens.active() == []
-    for session in (first, second):
-        with pytest.raises(UnauthorizedError):
-            await service.refresh(session.refresh_token, CLIENT)
+def test_missing_key_stops_startup(settings: Settings, tmp_path) -> None:
+    missing = settings.model_copy(update={"firebase_credentials_file": tmp_path / "no.json"})
+    with pytest.raises(RuntimeError, match="FIREBASE_CREDENTIALS_FILE"):
+        FirebaseAuth(missing)

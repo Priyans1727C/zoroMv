@@ -20,12 +20,11 @@ GUEST_ROUTES = {
     "GET /api/v1/comments/{comment_id}/replies",
     "GET /api/v1/tmdb/{endpoint}",
     "GET /api/v1/images/{size}/{file_name}",
+    "GET /api/v1/notifications",
     "GET /api/v1/streaming/servers",
     "GET /api/v1/streaming/sources/{media_type}/{tmdb_id}",
-    "POST /api/v1/auth/register",
-    "POST /api/v1/auth/login",
-    "POST /api/v1/auth/refresh",
-    "POST /api/v1/auth/logout",
+    # Needs a Firebase sign-in, but not a zoroMv account yet: this is what creates it.
+    "POST /api/v1/auth/session",
 }
 
 # Routes that store or return a user's own data.
@@ -50,7 +49,7 @@ ACCOUNT_ROUTES = {
     "DELETE /api/v1/comments/{comment_id}/like",
     "POST /api/v1/comments/{comment_id}/report",
     "POST /api/v1/me/library/status",
-    "POST /api/v1/auth/password",
+    "PUT /api/v1/me/notifications/read",
     "POST /api/v1/auth/logout-all",
 }
 
@@ -60,6 +59,14 @@ ADMIN_ROUTES = {
     "POST /api/v1/admin/streaming/servers",
     "PATCH /api/v1/admin/streaming/servers/{key}",
     "DELETE /api/v1/admin/streaming/servers/{key}",
+    "GET /api/v1/admin/stats",
+    "GET /api/v1/admin/notifications",
+    "POST /api/v1/admin/notifications",
+    "PUT /api/v1/admin/notifications/{notification_id}",
+    "DELETE /api/v1/admin/notifications/{notification_id}",
+    "GET /api/v1/admin/users",
+    "PATCH /api/v1/admin/users/{user_id}",
+    "GET /api/v1/admin/comments",
     "GET /api/v1/admin/comments/reports",
     "POST /api/v1/admin/comments/{comment_id}/dismiss",
 }

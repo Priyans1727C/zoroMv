@@ -21,8 +21,7 @@ def settings() -> Settings:
     return base.model_copy(
         update={
             "mongodb_db_name": f"{base.mongodb_db_name}_test",
-            # Test clients talk plain http, where a Secure cookie would never be sent back.
-            "refresh_cookie_secure": False,
+            "cors_origins": ["http://localhost:5173"],  # whatever .env says
         }
     )
 

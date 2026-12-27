@@ -24,7 +24,7 @@ def test_startup_creates_user_indexes(live_client: TestClient, settings: Setting
     with MongoClient(settings.mongodb_uri.get_secret_value()) as mongo:
         index_names = mongo[settings.mongodb_db_name][collections.USERS].index_information()
 
-    assert {"uniq_email", "uniq_username"} <= set(index_names)
+    assert {"uniq_firebase_uid", "uniq_email", "uniq_chosen_username"} <= set(index_names)
 
 
 def test_startup_seeds_default_streaming_servers(live_client: TestClient) -> None:

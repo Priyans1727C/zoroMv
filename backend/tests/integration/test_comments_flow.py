@@ -3,19 +3,12 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.fakes import sign_up
+
 pytestmark = pytest.mark.integration
 
 BASE = "/api/v1/comments"
 TITLE = {"media_type": "movie", "tmdb_id": 550}
-
-
-def sign_up(client: TestClient, name: str) -> dict[str, str]:
-    response = client.post(
-        "/api/v1/auth/register",
-        json={"email": f"{name}@example.com", "username": name, "password": "a-long-password"},
-    )
-    assert response.status_code == 201
-    return {"Authorization": f"Bearer {response.json()['access_token']}"}
 
 
 def post(client, headers, text, **extra):

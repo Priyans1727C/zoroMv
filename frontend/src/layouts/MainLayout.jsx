@@ -1,9 +1,11 @@
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Outlet, useLocation } from "react-router";
 import { motion } from "framer-motion";
 import TopBar from "./components/Topbar";
 import MobileNav from "./components/MobileNav";
 import Sidebar from "./components/Sidebar";
+import Footer from "./components/Footer";
+import ErrorBoundary from "./components/ErrorBoundary";
 
 
 export default function MainLayout() {
@@ -17,7 +19,7 @@ export default function MainLayout() {
   }, [location.pathname]);
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="min-h-screen bg-background font-app text-foreground">
       <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
         <div className="absolute -top-40 -left-40 h-[500px] w-[500px] rounded-full bg-primary/20 blur-[140px]" />
         <div className="absolute top-1/3 -right-40 h-[500px] w-[500px] rounded-full bg-primary/10 blur-[160px]" />
@@ -48,16 +50,15 @@ export default function MainLayout() {
             transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
             className="min-h-0 flex-1"
           >
-            <Outlet />
+            <ErrorBoundary>
+              {/* Full height while a page loads, so the footer stays out of view. */}
+              <Suspense fallback={<div className="min-h-screen" />}>
+                <Outlet />
+              </Suspense>
+            </ErrorBoundary>
           </motion.div>
 
-          <footer className="border-t border-border pb-2  text-xs text-muted-foreground">
-            <p>
-              © 2026 ZoroMv — A movie & series streaming experience created by
-              <span className="font-medium text-foreground"> Priyanshu Singh</span>.
-              This web app is currently under development.
-            </p>
-          </footer>
+          <Footer />
         </main>
       </div>
     </div>

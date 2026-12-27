@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useState, useRef } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { Link } from "react-router";
-import { Play, Flame, Info, MoreHorizontal } from "lucide-react";
+import { ChevronLeft, ChevronRight, Play, Flame, Info, Star } from "lucide-react";
+
+import { backdropSources } from "../../../api/images";
 
 const AUTO_ADVANCE_MS = 6000;
-const DRAG_THRESHOLD = 100;
-const VELOCITY_THRESHOLD = 600;
 
 export default function HeroCarousel({ slides }) {
   const [[index, direction], setState] = useState([0, 1]);
-  const [paused, setPaused] = useState(false);
+  const [hovered, setPaused] = useState(false);
+  const reducedMotion = useReducedMotion();
+  const paused = hovered || reducedMotion;
   const count = slides.length;
 
   const paginate = useCallback(
@@ -30,7 +32,8 @@ export default function HeroCarousel({ slides }) {
   }, [paused, paginate]);
 
   const slide = slides[index];
-  const slug = slide.title.toLowerCase().replace(/\s+/g, "-");
+  // Encoded: a "/" or "?" in a title would otherwise break the link.
+  const slug = encodeURIComponent(slide.title.toLowerCase().replace(/\s+/g, "-"));
 
   return (
     <motion.section
@@ -39,6 +42,8 @@ export default function HeroCarousel({ slides }) {
       transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={() => setPaused(false)}
       className="relative h-[440px] overflow-hidden rounded-2xl border border-white/5 sm:h-[500px] sm:rounded-[2rem] lg:h-[560px]"
     >
       <AnimatePresence initial={false} custom={direction} mode="popLayout">
@@ -86,7 +91,7 @@ export default function HeroCarousel({ slides }) {
               className="inline-flex w-fit items-center gap-2 rounded-full bg-black/40 px-3 py-1.5 text-[11px] font-semibold backdrop-blur-md sm:px-4 sm:text-xs"
             >
               <Flame className="h-3.5 w-3.5 text-primary" />
-              {slide.type}
+              Trending #{index + 1}
             </motion.div>
 
             <div className="max-w-xl">
@@ -106,10 +111,24 @@ export default function HeroCarousel({ slides }) {
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.45 }}
-                className="text-3xl font-black leading-tight tracking-tight sm:text-5xl lg:text-6xl"
+                className="text-3xl text-balance font-extrabold leading-tight tracking-[-0.01em] sm:text-5xl lg:text-6xl"
               >
                 {slide.title}
               </motion.h2>
+              <motion.p
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.5 }}
+                className="mt-1.5 flex items-center gap-3 text-xs font-medium text-foreground/80 sm:mt-2 sm:text-sm"
+              >
+                {Number(slide.rating) > 0 && (
+                  <span className="flex items-center gap-1 text-foreground">
+                    <Star className="h-3.5 w-3.5 fill-primary text-primary" /> {slide.rating}
+                  </span>
+                )}
+                {slide.year && <span>{slide.year}</span>}
+                <span>{slide.type === "tv" ? "Series" : "Movie"}</span>
+              </motion.p>
               <motion.p
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -142,45 +161,57 @@ export default function HeroCarousel({ slides }) {
                     className="glass-panel inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-xs font-semibold sm:px-6 sm:py-3 sm:text-sm"
                   >
                     <Info className="h-4 w-4" />
-                    <span className="hidden sm:inline">More Info</span>
+                    <span className="hidden sm:inline">More Info<span className="sr-only"> about {slide.title}</span></span>
                     <span className="sm:hidden">Info</span>
                   </motion.button>
                 </Link>
-                {/* <motion.button
-                  whileHover={{ scale: 1.08 }}
-                  aria-label="More options"
-                  className="glass-panel inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-xs font-semibold sm:px-6 sm:py-3 sm:text-sm"
-                >
-                  <MoreHorizontal className="h-4 w-4" />
-                </motion.button> */}
               </motion.div>
             </div>
           </div>
         </motion.div>
       </AnimatePresence>
 
-      {/* Dots + progress */}
-      <div className="absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1.5 sm:bottom-5 sm:left-auto sm:right-6 sm:translate-x-0 sm:gap-2">
-        {slides.map((_, i) => (
-          <button
-            key={i}
-            aria-label={`Go to slide ${i + 1}`}
-            onClick={() => goTo(i)}
-            className="group relative h-1.5 overflow-hidden rounded-full bg-white/20 transition-all sm:h-2"
-            style={{ width: i === index ? 28 : 8 }}
-          >
-            {i === index && !paused && (
-              <motion.span
-                key={index}
-                initial={{ width: 0 }}
-                animate={{ width: "100%" }}
-                transition={{ duration: 6, ease: "linear" }}
-                className="absolute inset-y-0 left-0 bg-primary"
-              />
-            )}
-            {i === index && paused && <span className="absolute inset-0 bg-primary" />}
-          </button>
-        ))}
+      {/* Position, and arrows for mouse users (touch swipes) */}
+      <div className="absolute bottom-2 left-1/2 z-10 flex -translate-x-1/2 items-center gap-4 sm:bottom-7 sm:left-auto sm:right-8 sm:translate-x-0 lg:bottom-9 lg:right-10">
+        <div className="flex items-center">
+          {slides.map((item, i) => (
+            <button
+              key={item.id}
+              aria-label={`Show ${item.title}`}
+              aria-current={i === index ? "true" : undefined}
+              onClick={() => goTo(i)}
+              className="grid h-6 min-w-6 place-items-center rounded-full px-1 outline-none focus-visible:ring-2 focus-visible:ring-primary/70"
+            >
+              <span
+                className="relative block h-1.5 overflow-hidden rounded-full bg-white/30 transition-all"
+                style={{ width: i === index ? 28 : 6 }}
+              >
+                {i === index && !paused && (
+                  <motion.span
+                    key={index}
+                    initial={{ width: 0 }}
+                    animate={{ width: "100%" }}
+                    transition={{ duration: AUTO_ADVANCE_MS / 1000, ease: "linear" }}
+                    className="absolute inset-y-0 left-0 bg-primary"
+                  />
+                )}
+                {i === index && paused && <span className="absolute inset-0 bg-primary" />}
+              </span>
+            </button>
+          ))}
+        </div>
+        <div className="hidden gap-2 lg:flex">
+          {[[-1, ChevronLeft, "Previous title"], [1, ChevronRight, "Next title"]].map(([dir, Icon, label]) => (
+            <button
+              key={dir}
+              onClick={() => paginate(dir)}
+              aria-label={label}
+              className="glass-panel grid h-11 w-11 place-items-center rounded-full outline-none transition-colors hover:text-primary focus-visible:ring-2 focus-visible:ring-primary/70"
+            >
+              <Icon className="h-5 w-5" />
+            </button>
+          ))}
+        </div>
       </div>
     </motion.section>
   );
@@ -229,7 +260,9 @@ export function LazyImage({
       )}
       {inView && (
         <motion.img
+          {...backdropSources(src)}
           src={src}
+          fetchPriority={eager ? "high" : "auto"}
           alt={alt}
           draggable={draggable}
           loading={eager ? "eager" : "lazy"}
