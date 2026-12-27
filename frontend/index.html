@@ -11,7 +11,12 @@
     <title>ZoroMv</title>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- The logo until the app has loaded; React replaces it. -->
+    <div id="root">
+      <div style="position:fixed;inset:0;display:grid;place-items:center;background:#0f1214">
+        <svg viewBox="5 3 58 58" width="72" height="72" role="img" aria-label="Loading ZoroMv"><mask id="z"><path fill="#fff" stroke="#fff" stroke-width="10" stroke-linejoin="round" d="M14 10 56 32 14 54Z"/><path fill="#000" d="M-9 18.5H50L26 39H73V45.5H7L31 25H-9Z"/></mask><path fill="#00d8b4" mask="url(#z)" d="M0 0h64v64H0z"/></svg>
+      </div>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

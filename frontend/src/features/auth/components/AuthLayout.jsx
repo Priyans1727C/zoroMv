@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { Outlet } from "react-router";
 
 import PosterWall from "./PosterWall";
@@ -7,7 +8,9 @@ export default function AuthLayout() {
   return (
     <div className="relative min-h-dvh text-foreground">
       <PosterWall />
-      <Outlet />
+      <Suspense fallback={null}>
+        <Outlet />
+      </Suspense>
     </div>
   );
 }

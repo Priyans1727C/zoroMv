@@ -32,6 +32,23 @@ const cspPlugin = (apiUrl) => ({
   }],
 })
 
+/**
+ * Almost every page needs today's trending titles (Home's hero, the login wall, page headers).
+ * Asking for them in the HTML saves waiting for the scripts first. Same URL as fetchTrendingHome("movie").
+ */
+const preloadPlugin = (apiUrl = '/api/v1') => ({
+  name: 'preload-trending',
+  apply: 'build',
+  transformIndexHtml: () => [{
+    tag: 'link',
+    attrs: {
+      rel: 'preload', as: 'fetch', crossorigin: 'anonymous',
+      href: `${apiUrl.replace(/\/+$/, '')}/tmdb/trending/movie/day?language=en-US`,
+    },
+    injectTo: 'head',
+  }],
+})
+
 // https://vite.dev/config/
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
@@ -47,7 +64,10 @@ export default defineConfig(({ command, mode }) => {
       react(),
       tailwindcss(),
       cspPlugin(env.VITE_API_BASE_URL),
+      preloadPlugin(env.VITE_API_BASE_URL || undefined),
     ],
+    // Apart from public/assets: these names change with their content, so hosts can cache them for good.
+    build: { assetsDir: 'static' },
     server: {
       // In development the app calls /api/v1/... on its own origin and Vite forwards it
       // to FastAPI, so there is no CORS and the refresh cookie is first-party.

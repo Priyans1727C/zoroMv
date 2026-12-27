@@ -2,6 +2,7 @@ import { memo, useCallback, useState,useRef,useEffect } from "react";
 import { Link } from "react-router";
 import { motion, AnimatePresence } from "framer-motion";
 import { Check, ChevronLeft, ChevronRight, Play, Share2, X } from "lucide-react";
+import { backdropSources } from "../../../api/images";
 import LibraryButtons from "../../library/components/LibraryButtons";
 
 const EASE = [0.22, 1, 0.36, 1];
@@ -40,7 +41,9 @@ export const HeroCard = memo(function HeroCard({ slide, onTrailerOpen, hasTraile
     <>
       <div className="pointer-events-none absolute inset-0">
         <img
+          {...backdropSources(slide.backdropUrl)}
           src={slide.backdropUrl}
+          fetchPriority="high"
           alt={slide.title}
           className="select-none h-full w-full object-cover"
           draggable={false}

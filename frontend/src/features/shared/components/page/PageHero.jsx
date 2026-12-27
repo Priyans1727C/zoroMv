@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from "framer-motion";
 
+import { backdropSources } from "../../../../api/images";
 import usePageTitle from "../../hooks/usePageTitle";
 
 const EASE = [0.22, 1, 0.36, 1];
@@ -23,6 +24,7 @@ export default function PageHero({ title, description, backdropUrl, leading, chi
         {backdropUrl && (
           <motion.img
             key={backdropUrl}
+            {...backdropSources(backdropUrl)}
             src={backdropUrl}
             alt=""
             draggable={false}

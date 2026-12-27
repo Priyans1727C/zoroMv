@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 
+import { tmdbSrcSet } from "../../../api/images";
 import { useMoviesHome, useSeriesHome, useTrendingHome } from "../../home/hooks/useHome";
 
 const COLUMNS = 7;
@@ -12,7 +13,10 @@ function Poster({ src }) {
     <div className="mb-3 aspect-[2/3] overflow-hidden rounded-xl bg-surface-2 sm:mb-5 sm:rounded-2xl">
       {src && (
         <img
+          srcSet={tmdbSrcSet(src, [185, 342])}
+          sizes="(max-width: 1024px) 24vw, 20vw"
           src={src}
+          fetchPriority="low"
           alt=""
           decoding="async"
           draggable={false}
@@ -29,12 +33,14 @@ function Poster({ src }) {
  * Home has already loaded, and holds still when the visitor prefers less motion.
  */
 export default function PosterWall() {
-  const { data: trending } = useTrendingHome();
-  const { data: series } = useSeriesHome("top_rated");
-  const { data: classics } = useMoviesHome("top_rated");
+  const { data: trending, isPending: loadingTrending } = useTrendingHome();
+  const { data: series, isPending: loadingSeries } = useSeriesHome("top_rated");
+  const { data: classics, isPending: loadingClassics } = useMoviesHome("top_rated");
+  // Placing posters list by list would reshuffle the wall, and download posters it then drops.
+  const isLoading = loadingTrending || loadingSeries || loadingClassics;
 
   const columns = useMemo(() => {
-    const lists = [trending, series, classics].map((list) => list ?? []);
+    const lists = isLoading ? [] : [trending, series, classics].map((list) => list ?? []);
     const posters = new Set();
     // Alternate between the lists so neighbouring posters differ.
     for (let i = 0; i < 20; i++) for (const list of lists) if (list[i]?.posterUrl) posters.add(list[i].posterUrl);
@@ -42,7 +48,7 @@ export default function PosterWall() {
     return Array.from({ length: COLUMNS }, (_, c) =>
       Array.from({ length: PER_COLUMN }, (_, r) => (all.length ? all[(r * COLUMNS + c) % all.length] : null)),
     );
-  }, [trending, series, classics]);
+  }, [isLoading, trending, series, classics]);
 
   return (
     <div className="fixed inset-0 overflow-hidden bg-background [perspective:1400px]" aria-hidden>

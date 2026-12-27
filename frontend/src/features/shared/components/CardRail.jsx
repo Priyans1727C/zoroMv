@@ -41,10 +41,9 @@ export default function CardRail({
   useEffect(() => {
     const el = railRef.current;
     if (!el) return;
-    checkScroll();
     el.addEventListener("scroll", checkScroll, { passive: true });
     const ro = new ResizeObserver(checkScroll);
-    ro.observe(el);
+    ro.observe(el); // also reports the size right away
     return () => {
       el.removeEventListener("scroll", checkScroll);
       ro.disconnect();

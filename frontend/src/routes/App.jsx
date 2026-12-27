@@ -1,40 +1,25 @@
-import { Suspense, lazy } from "react";
+import { Suspense } from "react";
 import { Routes, Route } from "react-router";
 import MainLayout from "../layouts/MainLayout";
 import Home from "../features/home/Home";
-import MovieDetails from "../features/shared/pages/CardDetails";
-import Player from "../features/shared/pages/Player";
-import SearchPage from "../features/shared/pages/Search";
-
-import Browse from "../features/shared/pages/Browse";
-import EntryGate from "../features/auth/components/EntryGate";
 import AuthLayout from "../features/auth/components/AuthLayout";
 import AuthPage from "../features/auth/pages/AuthPage";
-import ForgotPasswordPage from "../features/auth/pages/ForgotPasswordPage";
-import ResetPasswordPage from "../features/auth/pages/ResetPasswordPage";
-import VerifyEmailPage from "../features/auth/pages/VerifyEmailPage";
-import EmailActionPage from "../features/auth/pages/EmailActionPage";
-import WelcomePage from "../features/auth/pages/WelcomePage";
-import LibraryPage from "../features/library/pages/LibraryPage";
-import ProfilePage from "../features/account/pages/ProfilePage";
-import SettingsPage from "../features/account/pages/SettingsPage";
+import EntryGate from "../features/auth/components/EntryGate";
 import { usePreferencesSync } from "../features/account/hooks/usePreferences";
 import useHistorySync from "../features/shared/hooks/useHistorySync";
-import ExplorePage from "../features/discover/pages/ExplorePage";
-import CommunityPage from "../features/community/pages/CommunityPage";
-import ContinueWatchingPage from "../features/history/pages/ContinueWatchingPage";
-import NotificationsPage from "../features/notifications/pages/NotificationsPage";
-import NotFoundPage from "../pages/NotFoundPage";
-
-// Few people ever open it, so nobody else downloads it.
-const AdminPage = lazy(() => import("../features/admin/pages/AdminPage"));
+import {
+  AdminPage, Browse, CommunityPage, ContinueWatchingPage, EmailActionPage, ExplorePage, ForgotPasswordPage,
+  LibraryPage, MovieDetails, NotFoundPage, NotificationsPage, Player, ProfilePage, ResetPasswordPage,
+  SearchPage, SettingsPage, VerifyEmailPage, WelcomePage,
+} from "./pages";
 
 function App() {
   useHistorySync();
   usePreferencesSync();
 
   return (
-     <Routes>
+    <Suspense fallback={null}>
+    <Routes>
       <Route element={<EntryGate />}>
         <Route element={<MainLayout />}>
           <Route path="/" element={<Home />} />
@@ -51,7 +36,7 @@ function App() {
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/notifications" element={<NotificationsPage />} />
-          <Route path="/admin" element={<Suspense fallback={null}><AdminPage /></Suspense>} />
+          <Route path="/admin" element={<AdminPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Route>
@@ -68,6 +53,7 @@ function App() {
         <Route path="/welcome" element={<WelcomePage />} />
       </Route>
     </Routes>
+    </Suspense>
   )
 }
 

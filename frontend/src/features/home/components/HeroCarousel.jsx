@@ -3,6 +3,8 @@ import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { Link } from "react-router";
 import { ChevronLeft, ChevronRight, Play, Flame, Info, Star } from "lucide-react";
 
+import { backdropSources } from "../../../api/images";
+
 const AUTO_ADVANCE_MS = 6000;
 
 export default function HeroCarousel({ slides }) {
@@ -159,7 +161,7 @@ export default function HeroCarousel({ slides }) {
                     className="glass-panel inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-xs font-semibold sm:px-6 sm:py-3 sm:text-sm"
                   >
                     <Info className="h-4 w-4" />
-                    <span className="hidden sm:inline">More Info</span>
+                    <span className="hidden sm:inline">More Info<span className="sr-only"> about {slide.title}</span></span>
                     <span className="sm:hidden">Info</span>
                   </motion.button>
                 </Link>
@@ -178,7 +180,7 @@ export default function HeroCarousel({ slides }) {
               aria-label={`Show ${item.title}`}
               aria-current={i === index ? "true" : undefined}
               onClick={() => goTo(i)}
-              className="grid h-6 place-items-center rounded-full px-1 outline-none focus-visible:ring-2 focus-visible:ring-primary/70"
+              className="grid h-6 min-w-6 place-items-center rounded-full px-1 outline-none focus-visible:ring-2 focus-visible:ring-primary/70"
             >
               <span
                 className="relative block h-1.5 overflow-hidden rounded-full bg-white/30 transition-all"
@@ -258,7 +260,9 @@ export function LazyImage({
       )}
       {inView && (
         <motion.img
+          {...backdropSources(src)}
           src={src}
+          fetchPriority={eager ? "high" : "auto"}
           alt={alt}
           draggable={draggable}
           loading={eager ? "eager" : "lazy"}

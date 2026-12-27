@@ -154,12 +154,12 @@ export function NumberedCard({ item, index = 0 }) {
         {/* Title strip pinned above the notch (right side) */}
        <div className="absolute inset-x-0 bottom-0 z-10 flex items-end justify-end p-3 pl-[76px]">
   <div className="min-w-0 text-right">
-    <h4
+    <h3
       title={item.title}
       className="truncate text-[13px] font-bold leading-tight text-foreground drop-shadow-md sm:text-sm"
     >
       {item.title}
-    </h4>
+    </h3>
 
   </div>
 </div>

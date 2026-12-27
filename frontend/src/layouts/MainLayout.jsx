@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Outlet, useLocation } from "react-router";
 import { motion } from "framer-motion";
 import TopBar from "./components/Topbar";
@@ -51,7 +51,10 @@ export default function MainLayout() {
             className="min-h-0 flex-1"
           >
             <ErrorBoundary>
-              <Outlet />
+              {/* Full height while a page loads, so the footer stays out of view. */}
+              <Suspense fallback={<div className="min-h-screen" />}>
+                <Outlet />
+              </Suspense>
             </ErrorBoundary>
           </motion.div>
 

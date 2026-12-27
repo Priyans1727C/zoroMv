@@ -89,19 +89,25 @@
 }
 
 @utility shimmer {
-  background: linear-gradient(
-    100deg,
-    oklch(0.26 0.008 240 / 0) 30%,
-    oklch(0.42 0.012 240 / 0.55) 50%,
-    oklch(0.26 0.008 240 / 0) 70%
-  );
-  background-size: 200% 100%;
-  animation: shimmer-slide 1.6s ease-in-out infinite;
+  contain: paint; /* clips the band and holds it in place */
+  /* The band moves by transform, which the graphics card does without repainting. */
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0 -50%;
+    background: linear-gradient(
+      100deg,
+      oklch(0.26 0.008 240 / 0) 30%,
+      oklch(0.42 0.012 240 / 0.55) 50%,
+      oklch(0.26 0.008 240 / 0) 70%
+    );
+    animation: shimmer-slide 1.6s ease-in-out infinite;
+  }
 }
 
 @keyframes shimmer-slide {
-  0% { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
 }
 
 

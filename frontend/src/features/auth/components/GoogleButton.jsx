@@ -1,5 +1,6 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
+import { whenIdle } from "../../../lib/defer";
 import { loginWithGoogle, prepareGoogle } from "../api/authService";
 import { authErrorMessage } from "../validation";
 
@@ -18,14 +19,17 @@ function GoogleLogo() {
 export default function GoogleButton({ onStart, onSuccess, onError }) {
   const pickAccount = useRef(null); // null until Firebase has loaded
 
-  const prepare = () =>
-    prepareGoogle().then((pick) => {
-      pickAccount.current = pick;
-    });
-
-  useEffect(() => {
-    prepare().catch(() => {}); // a click tries again and reports it
+  const prepare = useCallback(async () => {
+    pickAccount.current = await prepareGoogle();
   }, []);
+  const prepareQuietly = useCallback(() => prepare().catch(() => {}), [prepare]); // a click tries again and reports it
+
+  // Shortly after the page has settled: early enough for the click, without slowing the page down.
+  useEffect(() => {
+    let timer;
+    whenIdle(() => { timer = setTimeout(prepareQuietly, 1500); });
+    return () => clearTimeout(timer);
+  }, [prepareQuietly]);
 
   async function handleClick() {
     onError(""); // clear an earlier message
@@ -43,6 +47,8 @@ export default function GoogleButton({ onStart, onSuccess, onError }) {
     <button
       type="button"
       onClick={handleClick}
+      onPointerEnter={prepareQuietly}
+      onFocus={prepareQuietly}
       className="flex h-12 w-full items-center justify-center gap-3 rounded-full bg-background text-sm font-semibold text-foreground outline-none transition-colors hover:bg-black focus-visible:ring-2 focus-visible:ring-background focus-visible:ring-offset-2 focus-visible:ring-offset-primary"
     >
       <GoogleLogo /> Continue with Google
