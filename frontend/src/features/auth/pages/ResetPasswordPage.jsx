@@ -51,12 +51,12 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <Ticket key="form" title="New password" description="Choose one you don't use anywhere else." strip={back}>
+    <Ticket key="form" title="New password" description="Choose one you don't use anywhere else." strip={back} busy={isSaving ? "Saving your password" : ""}>
       <form onSubmit={handleSubmit} className="flex flex-col gap-4 pb-2" noValidate>
         <FormError>{error}</FormError>
         <Field id="new-password" label="New password" hint="At least 8 characters." isPassword autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} />
         <Field id="repeat-password" label="Repeat new password" isPassword autoComplete="new-password" value={repeat} onChange={(event) => setRepeat(event.target.value)} />
-        <SubmitButton busy={isSaving}>Save password</SubmitButton>
+        <SubmitButton disabled={isSaving}>Save password</SubmitButton>
         <Link to="/forgot-password" className="py-2 text-center text-sm font-semibold text-primary hover:underline">Get a new link</Link>
       </form>
     </Ticket>

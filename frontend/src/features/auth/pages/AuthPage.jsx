@@ -49,7 +49,8 @@ export default function AuthPage({ mode = "login" }) {
 
   const [form, setForm] = useState({ email: location.state?.email ?? "", password: "" });
   const [error, setError] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [busy, setBusy] = useState(""); // what is happening, or ""
+  const isSubmitting = Boolean(busy);
 
   // While submitting, enter() leaves the page once the ticket has torn.
   if (isAuthenticated && !isSubmitting) return <Navigate to={returnTo} replace />;
@@ -57,11 +58,11 @@ export default function AuthPage({ mode = "login" }) {
   const update = (name) => (event) => setForm((prev) => ({ ...prev, [name]: event.target.value }));
   const fail = (message) => {
     setError(message);
-    setIsSubmitting(false);
+    setBusy("");
   };
-  const start = () => {
+  const start = (message) => {
     setError("");
-    setIsSubmitting(true);
+    setBusy(message);
   };
   const finish = (user) => {
     if (!needsProfileSetup(user)) return enter("account");
@@ -72,7 +73,7 @@ export default function AuthPage({ mode = "login" }) {
     event.preventDefault();
     const problem = findProblem(form, isRegister);
     if (problem) return fail(problem);
-    start();
+    start(isRegister ? "Creating your account" : "Signing you in");
     try {
       const credentials = { email: form.email.trim(), password: form.password };
       const result = await (isRegister ? register(credentials) : login(credentials));
@@ -89,9 +90,18 @@ export default function AuthPage({ mode = "login" }) {
     <Ticket
       title={copy.title}
       description={copy.description}
-      stub={<GoogleButton onStart={start} onSuccess={finish} onError={fail} />}
+      stub={
+        <GoogleButton
+          busy={isSubmitting}
+          onOpen={() => start("Waiting for Google")}
+          onStart={() => start("Signing you in")}
+          onSuccess={finish}
+          onError={fail}
+        />
+      }
       strip={{ label: "Continue as guest", onClick: () => enter("guest"), disabled: isSubmitting || Boolean(torn) }}
       torn={torn}
+      busy={busy}
     >
       <p className="mb-4 text-center text-sm text-muted-foreground">or use your email</p>
 
@@ -114,7 +124,7 @@ export default function AuthPage({ mode = "login" }) {
             )
           }
         />
-        <SubmitButton busy={isSubmitting}>{copy.submit}</SubmitButton>
+        <SubmitButton disabled={isSubmitting}>{copy.submit}</SubmitButton>
       </form>
 
       <p className="mt-2 text-center text-sm text-muted-foreground">

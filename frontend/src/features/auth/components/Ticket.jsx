@@ -6,6 +6,7 @@ import { ArrowLeft, ArrowRight, X } from "lucide-react";
 import Logo from "../../../layouts/components/Logo";
 
 import { hasEntered } from "../entry";
+import TicketLoader from "./TicketLoader";
 
 const EASE = [0.22, 1, 0.36, 1];
 // The pieces come apart first and fade once the gap shows.
@@ -48,8 +49,9 @@ function Strip({ label, to, state, back = false, ...button }) {
  * The cinema ticket every auth page is printed on: a teal stub (`title`,
  * `description`, `stub`), a body (`children`) and a strip with one more way forward.
  * `torn` names the part being torn off, see useTicketExit.
+ * While `busy` holds a message, the body is locked and shows it as progress.
  */
-export default function Ticket({ title, description, stub, children, strip, torn }) {
+export default function Ticket({ title, description, stub, children, strip, torn, busy }) {
   const location = useLocation();
   const reduceMotion = useReducedMotion();
   const [cameFromSite] = useState(hasEntered); // decided once, so the X doesn't pop in while leaving
@@ -90,8 +92,10 @@ export default function Ticket({ title, description, stub, children, strip, torn
           <div className="absolute inset-x-6 bottom-0 border-t-[6px] border-dotted border-surface" aria-hidden />
         </motion.section>
 
-        <motion.section animate={pieces.body} transition={TEAR} className="ticket-body bg-surface px-6 pb-3 pt-5 sm:px-8">
-          {children}
+        <motion.section animate={pieces.body} transition={TEAR} className="ticket-body relative bg-surface px-6 pb-3 pt-5 sm:px-8">
+          <div inert={Boolean(busy)}>{children}</div>
+          {/* Always here, so screen readers hear the message when it appears. */}
+          <div role="status">{busy && <TicketLoader message={busy} />}</div>
         </motion.section>
 
         <motion.div animate={pieces.strip} transition={TEAR} className="ticket-strip relative overflow-hidden rounded-b-[1.75rem] bg-surface-2">

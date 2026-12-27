@@ -53,12 +53,13 @@ function SetupForm({ user, exit }) {
       description="Choose the name people see next to your comments."
       strip={{ label: "Skip for now", onClick: skip, disabled: isSaving || Boolean(torn) }}
       torn={torn}
+      busy={isSaving ? "Saving your profile" : ""}
     >
       <form onSubmit={handleSubmit} className="flex flex-col gap-4 pb-4" noValidate>
         <FormError>{error}</FormError>
         <Field id="username" label="Username" hint="3 to 30 letters, numbers or underscores." autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={30} value={form.username} onChange={update("username")} />
         <Field id="display-name" label="Display name (optional)" autoComplete="name" maxLength={40} required={false} value={form.displayName} onChange={update("displayName")} />
-        <SubmitButton busy={isSaving}>Save profile</SubmitButton>
+        <SubmitButton disabled={isSaving}>Save profile</SubmitButton>
       </form>
     </Ticket>
   );

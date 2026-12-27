@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from "react";
+import { Loader2 } from "lucide-react";
 
 import { whenIdle } from "../../../lib/defer";
 import { loginWithGoogle, prepareGoogle } from "../api/authService";
@@ -15,8 +16,8 @@ function GoogleLogo() {
   );
 }
 
-/** "Continue with Google", through a Firebase popup. `onStart` runs once an account is picked. */
-export default function GoogleButton({ onStart, onSuccess, onError }) {
+/** "Continue with Google", through a Firebase popup. `onOpen` runs on the click, `onStart` once an account is picked. */
+export default function GoogleButton({ busy, onOpen, onStart, onSuccess, onError }) {
   const pickAccount = useRef(null); // null until Firebase has loaded
 
   const prepare = useCallback(async () => {
@@ -32,7 +33,7 @@ export default function GoogleButton({ onStart, onSuccess, onError }) {
   }, [prepareQuietly]);
 
   async function handleClick() {
-    onError(""); // clear an earlier message
+    onOpen(); // Google can take a few seconds to hand back, also after its window has closed
     try {
       if (!pickAccount.current) await prepare();
       const firebaseUser = await pickAccount.current();
@@ -47,11 +48,12 @@ export default function GoogleButton({ onStart, onSuccess, onError }) {
     <button
       type="button"
       onClick={handleClick}
+      disabled={busy}
       onPointerEnter={prepareQuietly}
       onFocus={prepareQuietly}
       className="flex h-12 w-full items-center justify-center gap-3 rounded-full bg-background text-sm font-semibold text-foreground outline-none transition-colors hover:bg-black focus-visible:ring-2 focus-visible:ring-background focus-visible:ring-offset-2 focus-visible:ring-offset-primary"
     >
-      <GoogleLogo /> Continue with Google
+      {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <GoogleLogo />} Continue with Google
     </button>
   );
 }

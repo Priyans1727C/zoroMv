@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { Outlet } from "react-router";
+import { Loader2 } from "lucide-react";
 
 import Headline from "./Headline";
 import PosterWall from "./PosterWall";
@@ -10,7 +11,8 @@ export default function AuthLayout() {
     <div className="relative min-h-dvh text-foreground">
       <PosterWall />
       <Headline />
-      <Suspense fallback={null}>
+      {/* The next page's code can take a moment on a slow connection. */}
+      <Suspense fallback={<Loader2 className="absolute inset-0 m-auto h-8 w-8 animate-spin text-primary" aria-label="Loading" />}>
         <Outlet />
       </Suspense>
     </div>

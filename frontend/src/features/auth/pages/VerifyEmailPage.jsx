@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, Navigate, useLocation, useSearchParams } from "react-router";
-import { Loader2 } from "lucide-react";
 
 import { needsProfileSetup } from "../../account/profile";
 import useTicketExit from "../hooks/useTicketExit";
@@ -85,10 +84,8 @@ export default function VerifyEmailPage() {
 
   if (check.isPending) {
     return (
-      <Ticket key="busy" title="One moment" description="Checking your email address." strip={guest} torn={torn}>
-        <p className="grid place-items-center pb-5 pt-2" role="status" aria-label="Checking your email address">
-          <Loader2 className="h-6 w-6 animate-spin text-primary" />
-        </p>
+      <Ticket key="busy" title="One moment" description="Checking your email address." strip={guest} torn={torn} busy="Checking">
+        <div className="h-32" />
       </Ticket>
     );
   }
@@ -111,6 +108,7 @@ export default function VerifyEmailPage() {
         description={notSent ? `We couldn't send the email to ${check.data.email}.` : `Open the link we sent to ${check.data.email} to finish.`}
         strip={guest}
         torn={torn}
+        busy={asked && check.isFetching ? "Checking" : ""}
       >
         <div className="flex flex-col gap-3 pb-2">
           <FormError>{link.isError ? authErrorMessage(link.error) : check.isError ? authErrorMessage(check.error) : ""}</FormError>
@@ -119,7 +117,7 @@ export default function VerifyEmailPage() {
               ? "Not confirmed yet. Open the link in the email, then try again."
               : "It can take a few minutes. Look in your spam folder too."}
           </p>
-          <SubmitButton type="button" onClick={() => { setAsked(true); check.refetch(); }} busy={check.isFetching}>I've confirmed it</SubmitButton>
+          <SubmitButton type="button" onClick={() => { setAsked(true); check.refetch(); }} disabled={check.isFetching}>I've confirmed it</SubmitButton>
           <ResendButton startWaiting={location.state?.emailSent === true} />
           <Link to="/register" state={{ from: location.state?.from }} className="py-2 text-center text-sm font-semibold text-primary hover:underline">Use a different email</Link>
         </div>

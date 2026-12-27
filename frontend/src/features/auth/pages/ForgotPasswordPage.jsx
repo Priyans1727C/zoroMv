@@ -43,14 +43,16 @@ export default function ForgotPasswordPage() {
 
   const strip = { label: "Back to sign in", to: "/login", state: { ...location.state, email: email.trim() }, back: true };
 
+  const busy = isSending ? "Sending your link" : "";
+
   if (sentTo) {
     return (
       // The same answer whether or not the address has an account, so nobody can probe for accounts.
-      <Ticket key="sent" title="Check your inbox" description={`If ${sentTo} has an account, a link to set a new password is on its way.`} strip={strip}>
+      <Ticket key="sent" title="Check your inbox" description={`If ${sentTo} has an account, a link to set a new password is on its way.`} strip={strip} busy={busy}>
         <form onSubmit={handleSubmit} className="flex flex-col gap-3 pb-2" noValidate>
           <FormError>{error}</FormError>
           <p className="text-sm leading-relaxed text-muted-foreground">Nothing after a few minutes? Look in your spam folder, or send it again.</p>
-          <SubmitButton busy={isSending} disabled={wait > 0}>
+          <SubmitButton disabled={isSending || wait > 0}>
             {wait > 0 ? `Send again in ${wait}s` : "Send again"}
           </SubmitButton>
           <button type="button" onClick={() => { setSentTo(null); setError(""); }} className="min-h-10 text-sm font-semibold text-primary hover:underline">
@@ -62,11 +64,11 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <Ticket key="form" title="Forgot password?" description="We'll email you a link to set a new one." strip={strip}>
+    <Ticket key="form" title="Forgot password?" description="We'll email you a link to set a new one." strip={strip} busy={busy}>
       <form onSubmit={handleSubmit} className="flex flex-col gap-4 pb-4" noValidate>
         <FormError>{error}</FormError>
         <Field id="email" label="Email" type="email" inputMode="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} />
-        <SubmitButton busy={isSending}>Send link</SubmitButton>
+        <SubmitButton disabled={isSending}>Send link</SubmitButton>
       </form>
     </Ticket>
   );
