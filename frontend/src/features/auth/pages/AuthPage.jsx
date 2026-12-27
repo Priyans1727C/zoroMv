@@ -37,7 +37,7 @@ function findProblem({ email, password }, isRegister) {
 
 /**
  * /login and /register: Google on the stub, the email form on the body, and a strip
- * that lets guests in. First visits start here (see EntryGate).
+ * that lets guests in. Everyone not signed in starts here (see EntryGate).
  */
 export default function AuthPage({ mode = "login" }) {
   const isRegister = mode === "register";

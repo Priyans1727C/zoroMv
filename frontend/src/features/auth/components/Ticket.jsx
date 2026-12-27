@@ -52,14 +52,15 @@ function Strip({ label, to, state, back = false, ...button }) {
 export default function Ticket({ title, description, stub, children, strip, torn }) {
   const location = useLocation();
   const reduceMotion = useReducedMotion();
-  const [isFirstVisit] = useState(() => !hasEntered());
+  const [cameFromSite] = useState(hasEntered); // decided once, so the X doesn't pop in while leaving
+  const canClose = cameFromSite && hasEntered();
   const pieces = PIECES[torn] ?? { stub: WHOLE, body: WHOLE, strip: WHOLE };
 
   return (
     <main className="relative flex min-h-dvh flex-col px-4 pb-6 sm:px-8 lg:px-12 lg:pb-8">
       <div className="flex items-center justify-between py-3 lg:py-6">
         <Logo className="text-[1.7rem] drop-shadow-[0_1px_10px_rgb(0_0_0/0.8)]" />
-        {!isFirstVisit && (
+        {canClose && (
           <Link
             to={location.state?.from ?? "/"}
             replace

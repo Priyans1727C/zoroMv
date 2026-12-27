@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useReducedMotion } from "framer-motion";
 
-import { markEntered } from "../entry";
+import { enterAsGuest } from "../entry";
 
 const TEAR_MS = 650;
 
@@ -21,7 +21,7 @@ export default function useTicketExit() {
 
   const enter = (part) => {
     const leave = () => navigate(returnTo, { replace: true });
-    markEntered();
+    if (part === "guest") enterAsGuest();
     if (reduceMotion) return leave();
     setTorn(part);
     timer.current = setTimeout(leave, TEAR_MS);
