@@ -1,14 +1,54 @@
-# zoroMv — Feature Checklist
+# ZoroMv: features and progress
 
-Progress tracker for the backend and its integration with the frontend.
-Update this file in the same commit as the code that changes a box.
+What is finished, what is left, and what changed. To run the app, see the [README](README.md).
 
-**Legend:** `[x]` done · `[~]` in progress · `[ ]` not started · 🔒 needs an account · 🛡 admin only
-**Last updated:** 2026-12-18 (Phases 0–6 complete except items blocked on an email provider, embed progress events, or your Cloudflare account; Phase 7 not started)
+**Last updated:** 2026-12-27
+
+**Jump to:** [Progress](#progress) · [What's left](#whats-left) · [Guests and accounts](#guests-and-accounts) · [Done](#done) · [In progress](#in-progress) · [Planned](#planned) · [Changelog](#changelog)
+
+| Symbol | Meaning |
+|:---:|---|
+| ✅ / `[x]` | Done |
+| `[ ]` | Not started |
+| 🔒 | Needs an account |
+| 🛡 | Admins only |
 
 ---
 
-## Access model: guest-first
+## Progress
+
+| Phase | Area | Includes | Status | Items |
+|:---:|---|---|---|:---:|
+| [0](#phase-0-project-foundation) | Project foundation | App factory, settings, logging, errors, tests | ✅ Done | 16/16 |
+| [1](#phase-1-catalog-tmdb-proxy) | TMDB proxy | Titles and images through the backend, cached | ✅ Done | 13/14 |
+| [2](#phase-2-streaming-servers) | Streaming servers | Stored in the database, editable by admins | ✅ Done | 15/15 |
+| [3](#phase-3-auth--users) | Accounts | Firebase sign-in, profile, settings | ✅ Done | 25/25 |
+| [4](#phase-4-continue-watching) | Continue watching | Synced for accounts, in the browser for guests | ✅ Done | 16/17 |
+| [5](#phase-5-library-my-list--favourites) | Library | My List and Favourites | ✅ Done | 13/13 |
+| [6](#phase-6-comments--community) | Comments | Replies, likes, spoilers, reports | ✅ Done | 18/18 |
+| [9](#phase-9-discovery-notifications-and-admin) | Discovery, notifications, admin | Explore, filters, the bell, the admin page | ✅ Done | 12/12 |
+| [7](#phase-7-hardening-and-deployment) | Hardening and deployment | Security, speed, hosting | 🟡 In progress | 8/15 |
+| [8](#phase-8-anime-manga-and-novels) | Anime, manga, novels | New kinds of content | ⚪ Planned | 0/5 |
+
+Phase numbers are fixed names, not an order: code comments refer to them.
+
+---
+
+## What's left
+
+**Outside this repo**
+
+- **Old Cloudflare worker:** the app no longer uses it. Delete it in the Cloudflare dashboard and replace the TMDB key it holds.
+- **Resume at the exact minute:** the embed servers don't report playback time. The database fields are ready for when one does.
+
+**Next**
+
+- Docker setup and automatic tests on every push ([phase 7](#phase-7-hardening-and-deployment))
+- Anime, manga and novels ([phase 8](#phase-8-anime-manga-and-novels))
+
+---
+
+## Guests and accounts
 
 Anyone can browse, search and **watch** movies and series without an account.
 An account exists only to **store the user's own data**.
@@ -20,8 +60,9 @@ An account exists only to **store the user's own data**.
 | Continue watching | ✅ this browser only (localStorage) | ✅ synced to the account |
 | Player/UI preferences | ✅ this browser only (localStorage) | ✅ saved to the account |
 | Read comments | ✅ | ✅ (+ which ones I liked) |
-| Post, edit, like comments | ❌ prompt to sign in | ✅ |
+| Post, edit, like, report comments | ❌ prompt to sign in | ✅ |
 | Favourites and My List | ❌ prompt to sign in | ✅ |
+| Notifications | ✅ announcements | ✅ + messages and replies |
 
 Rules every phase follows:
 - A new endpoint is either a **guest route** (`OptionalUserDep` or no user at all) or an
@@ -32,23 +73,12 @@ Rules every phase follows:
 
 ---
 
-## Progress at a glance
+## Done
 
-| Phase | Area | Status |
-|------:|------|--------|
-| 0 | Project foundation | ✅ Done |
-| 1 | Catalog (TMDB proxy) | ✅ Done (Cloudflare worker can be retired) |
-| 2 | Streaming servers | ✅ Done |
-| 3 | Auth & users | 🟡 Sign in/up/out done; Profile & Settings pages pending |
-| 4 | Continue watching | ✅ Done (playback position waits on embed support) |
-| 5 | Library (My List / Favourites) | ✅ Done |
-| 6 | Comments & community | ✅ Done (moderation tools later) |
-| 7 | Hardening & deployment | ⚪ Not started |
-| 8 | Anime, manga & novels | ⚪ Planned |
+### Phase 0: Project foundation
 
----
-
-## Phase 0 — Project foundation
+<details>
+<summary><b>16 of 16 done</b> (click to open)</summary>
 
 - [x] Production directory structure (`backend/app/...`)
 - [x] `pyproject.toml` with runtime and dev dependencies
@@ -67,7 +97,12 @@ Rules every phase follows:
 - [x] `common/` — pagination params, paginated response, `PyObjectId`
 - [x] Ruff + pytest wired up (20 tests: unit + Atlas integration)
 
-## Phase 1 — Catalog (TMDB proxy)
+</details>
+
+### Phase 1: Catalog (TMDB proxy)
+
+<details>
+<summary><b>13 of 14 done</b> (click to open)</summary>
 
 Moves every TMDB call off the browser so the API key is no longer shipped in the frontend bundle.
 Two passthrough endpoints replace the Cloudflare worker: the frontend calls them exactly as it
@@ -88,10 +123,14 @@ called TMDB, minus the key, and gets TMDB's responses unchanged.
 - [x] **Frontend:** mappers build image URLs with `tmdbImage()` (`src/api/images.js`) → `/api/v1/images/...`
 - [ ] **Your action (Cloudflare dashboard):** retire the Cloudflare worker — the app no longer calls it; delete it and rotate the TMDB key it holds. Can't be done from this repo.
 
-## Phase 2 — Streaming servers
+</details>
 
-Moves the hardcoded server list out of `frontend/src/mockData/playesHelper.js`. Servers now
-live in MongoDB, so they can be added, disabled or reordered without a code change.
+### Phase 2: Streaming servers
+
+<details>
+<summary><b>15 of 15 done</b> (click to open)</summary>
+
+Servers live in MongoDB, so they can be added, disabled or reordered without a code change.
 
 - [x] `streaming/models.py` — `StreamingServer` document: key, name, category (`sub`/`dub`/`all`), priority, enabled, latency hint, URL templates
 - [x] URL templates validated: `https://` only, placeholders limited to `{id}` (movie) and `{id}`, `{season}`, `{episode}` (tv)
@@ -106,10 +145,15 @@ live in MongoDB, so they can be added, disabled or reordered without a code chan
 - [x] 60 s in-memory cache of the server list; invalid DB entries skipped with a warning
 - [x] Unit tests (models, routes, seeding) + integration tests against Atlas
 - [x] Admin endpoints: `GET/POST /admin/streaming/servers`, `PATCH/DELETE /admin/streaming/servers/{key}` 🛡 — templates re-validated, duplicate key 409, cache cleared on every write
-- [x] **Frontend:** `/admin` servers table — enable/disable switch and priority per server
-- [x] **Frontend:** `Player` reads servers from `/streaming/servers` and URLs from `/streaming/sources` (`useStreamingSources`); `mockData/playesHelper.js` servers no longer used
+- [x] **Frontend:** `/admin` Servers tab — add, edit, delete, enable/disable and reorder
+- [x] **Frontend:** `Player` reads servers from `/streaming/servers` and URLs from `/streaming/sources` (`useStreamingSources`)
 
-## Phase 3 — Auth & users
+</details>
+
+### Phase 3: Auth & users
+
+<details>
+<summary><b>25 of 25 done</b> (click to open)</summary>
 
 - [x] Firebase Authentication: email + password, Google, confirmation and reset emails (replaced the backend's own passwords and tokens on 2026-12-26)
 - [x] `users` collection, unique index on `firebase_uid`, `email` and `username` (created at startup)
@@ -120,7 +164,8 @@ live in MongoDB, so they can be added, disabled or reordered without a code chan
 - [x] Guest mode: `OptionalUserDep` (user or `None`); a bad token is still 401, never a silent guest
 - [x] Access policy test: every route classified as guest or account; watching can never require sign-in
 - [x] Streaming personalised for signed-in users (their `default_server` listed first)
-- [x] `GET /users/me`, `PATCH /users/me` (display name, https avatar URL)
+- [x] `GET /users/me`, `PATCH /users/me` (username, display name, avatar link)
+- [x] Avatar links must be real images: the link is opened safely and checked, and private addresses are refused
 - [x] `GET/PATCH /users/me/preferences` — language, autoplay next episode, preferred audio, default server
 - [x] Rate limit per IP: session 30/min → 429 + `Retry-After` (Firebase limits password guesses)
 - [x] Startup fails if the Firebase service account key is missing
@@ -128,15 +173,20 @@ live in MongoDB, so they can be added, disabled or reordered without a code chan
 - [x] `POST /auth/logout-all` 🔒 — revokes the Firebase sessions; `sessions_valid_from` also ends ID tokens already issued
 - [x] Email verification and password reset (Firebase)
 - [x] Admin endpoints for streaming servers (see Phase 2)
-- [x] **Frontend:** guest by default: Firebase is only loaded if this browser has signed in before
-- [x] **Frontend:** `/login`, `/register` (email + password, Google), `/verify-email`, `/forgot-password`, `/reset-password`; ID token renewed on 401
+- [x] **Frontend:** guest by default; Firebase loads on the sign-in page, or if this browser has signed in before
+- [x] **Frontend:** `/login`, `/register` (email + password, Google), `/verify-email`, `/welcome` (username and picture, can be skipped), `/forgot-password`, `/reset-password`; ID token renewed on 401
 - [x] **Frontend:** `/profile` — avatar, display name + avatar URL editing, username/email, member since, list counts; guests get a sign-in prompt
 - [x] **Frontend:** `/settings` — default server, SUB/DUB, autoplay next, language (guests: saved in this browser; accounts: on the server) + change password and log out everywhere
 - [x] **Frontend:** on sign-up/login, the guest's local settings are `PATCH`ed to `/users/me/preferences` once, then cleared (`usePreferencesSync`)
 - [x] **Frontend:** the player opens on the preferred SUB/DUB tab and lists the default server first (guests too)
 - [x] **Frontend:** account block (Sign in / profile / settings / sign out) in the mobile drawer; Settings + Admin links in the topbar menu
 
-## Phase 4 — Continue watching
+</details>
+
+### Phase 4: Continue watching
+
+<details>
+<summary><b>16 of 17 done</b> (click to open)</summary>
 
 Guests keep using `localStorage` (`frontend/src/features/shared/hooks/usePlayer.js`, max 50
 titles). Signed-in users get the same list synced to their account, and a guest's local
@@ -160,7 +210,12 @@ history is merged in when they sign up or log in.
 - [x] **Frontend:** Home / Sidebar "Continue watching" read from `GET /me/history` when signed in
 - [x] **Frontend:** the player resumes a series at the last watched episode and server
 
-## Phase 5 — Library (My List / Favourites)
+</details>
+
+### Phase 5: Library (My List / Favourites)
+
+<details>
+<summary><b>13 of 13 done</b> (click to open)</summary>
 
 Account only. Guests see the buttons, and pressing one prompts them to sign in.
 
@@ -178,9 +233,13 @@ Account only. Guests see the buttons, and pressing one prompts them to sign in.
 - [x] `POST /me/library/status` 🔒 — status of up to 100 titles in one call, in the order asked
 - [x] **Frontend:** poster cards show ✓ for saved titles and toggle My List; card status calls made at the same moment are batched into one request (100 cards → 1 call)
 
-## Phase 6 — Comments & community
+</details>
 
-Replaces the seed data in `CommentSection.jsx` and `CommunitySection.jsx`.
+### Phase 6: Comments & community
+
+<details>
+<summary><b>18 of 18 done</b> (click to open)</summary>
+
 Everyone can read; only signed-in users can write or like.
 
 - [x] `comments` collection (`media_type`, `tmdb_id`, `season`, `episode`, `parent_id`, `user_id`, `title`, `text`, `spoiler`, `like_count`, `reply_count`)
@@ -197,26 +256,81 @@ Everyone can read; only signed-in users can write or like.
 - [x] `POST /comments/{id}/report` 🔒 — reason (spam, harassment, hate, spoiler, other) + note; once per user; not on your own; 20/h; `reported_by_me` in listings
 - [x] Auto-hide at 5 reports until an admin reviews it
 - [x] `GET /admin/comments/reports` 🛡 (most reported first, with reason counts) and `POST /admin/comments/{id}/dismiss` 🛡; admins delete with `DELETE /comments/{id}`
-- [x] **Frontend:** "Report" with a reason picker on others' comments; `/admin` moderation queue with Keep / Delete
+- [x] **Frontend:** "Report" with a reason picker on others' comments; `/admin` Comments tab with all comments and a reported queue (Keep / Delete)
 - [x] Unit + integration tests
 - [x] **Frontend:** comment section on the player (post, reply, @mention, edit, delete, like, spoiler cover, Newest/Top, infinite scroll); guests see a "Sign in to comment" box
-- [x] **Frontend:** community section on Home and title pages reads the recent feed and links to each title
+- [x] **Frontend:** community section on Home and the `/community` page read the recent feed and link to each title
 
-## Phase 7 — Hardening & deployment
+</details>
+
+### Phase 9: Discovery, notifications and admin
+
+<details>
+<summary><b>12 of 12 done</b> (click to open)</summary>
+
+**Discovery**
+
+- [x] **Frontend:** `/explore` with filters for type, genre, sort, year, rating and language, kept in the address
+- [x] **Frontend:** the same filters on `/search`
+
+**Notifications**
+
+- [x] `notifications` collection: announcements, messages to one user, and replies to comments
+- [x] `GET /notifications` (guests get announcements only)
+- [x] `PUT /me/notifications/read` 🔒 — read state follows the account; guests' browsers remember it
+- [x] Links in announcements can only open pages on this site
+- [x] **Frontend:** bell with unread count and `/notifications` page
+
+**Admin page**
+
+- [x] `GET /admin/stats` 🛡 — user, comment and server counts, most watched titles of the last 30 days
+- [x] `GET /admin/users`, `PATCH /admin/users/{id}` 🛡 — search, change role, block or unblock; admins can't change themselves, so the last admin can't be lost
+- [x] `GET /admin/comments` 🛡 — every comment, newest first
+- [x] `GET/POST /admin/notifications`, `PUT/DELETE /admin/notifications/{id}` 🛡 — send to everyone or one user, edit, take back
+- [x] **Frontend:** `/admin` with Overview, Users, Comments, Notifications and Servers tabs
+
+</details>
+
+---
+
+## In progress
+
+### Phase 7: Hardening and deployment
+
+<details open>
+<summary><b>8 of 15 done</b></summary>
+
+**Done**
+
+- [x] Security headers on live API responses; CORS limited to the origins in `CORS_ORIGINS`
+- [x] Request bodies limited to 256 KB
+- [x] Rate limits per visitor for the TMDB proxy (300/min), images (1500/min) and sign-in (30/min), working behind Render's proxy
+- [x] API docs and debug output are always off on Render, even if `APP_ENV` is forgotten
+- [x] **Frontend:** Content-Security-Policy added at build; the build stops if a Firebase value is missing
+- [x] **Frontend:** crash screen; one automatic reload when a tab outlives a deploy
+- [x] **Frontend:** faster first load: pages and lower Home rows load when needed, smaller images on phones, `robots.txt`
+- [x] Deployment guide in the [root README](README.md#deployment)
+
+**Left**
 
 - [ ] `Dockerfile` (multi-stage, non-root user)
 - [ ] `docker-compose.yml` (api + mongo for local dev)
-- [ ] Global rate limiting (auth endpoints already limited; move counts to Redis for multiple workers)
-- [ ] Security headers, strict CORS for production origins
-- [ ] Structured JSON logging in production
 - [ ] CI: lint + tests on every push (GitHub Actions)
+- [ ] Structured JSON logging in production
 - [ ] Test coverage ≥ 80% on services
-- [ ] Redis cache for TMDB responses (replace `common/cache.py` when running multiple workers)
-- [ ] Rate limit guest-facing endpoints (TMDB proxy, images, streaming) per client IP
+- [ ] Redis for the TMDB cache and rate limits, needed before running multiple workers
 - [ ] CDN in front of `/images` (or switch the frontend back to TMDB's CDN if bandwidth matters)
-- [ ] Deployment guide in `backend/README.md`
 
-## Phase 8 — Anime, manga & novels (future)
+</details>
+
+---
+
+## Planned
+
+### Phase 8: Anime, manga and novels
+
+<details open>
+<summary><b>0 of 5 done</b></summary>
 
 - [ ] Choose data sources (e.g. AniList / Jikan for anime, MangaDex for manga)
 - [ ] `anime` module — catalog + streaming sources
@@ -224,23 +338,40 @@ Everyone can read; only signed-in users can write or like.
 - [ ] `novels` module — catalog, chapters, reader progress
 - [ ] Shared "reading progress" model (like continue watching)
 
+</details>
+
 ---
 
 ## Changelog
 
-| Date | Change |
-|------|--------|
-| 2026-12-18 | Backend structure scaffolded; README and feature checklist created |
-| 2026-12-18 | Settings module, connection check script; Atlas DB `zoromv` created; TMDB base URL switched to `api.tmdb.org` |
-| 2026-12-18 | Phase 0 complete: app factory, lifespan, error format, logging, CORS, health checks, tests; `backend/` now tracked by git |
-| 2026-12-18 | Phase 1 backend: TMDB API + image proxy endpoints with caching, retries, allowlist; 54 tests |
-| 2026-12-18 | Docs refresh: README status, structure, testing and troubleshooting sections |
-| 2026-12-18 | Phase 2 backend: streaming servers in MongoDB, `/streaming/servers` + `/streaming/sources`, sync script; image proxy retries network errors; 90 tests |
-| 2026-12-18 | Phase 3 backend: register/login/refresh/logout with rotating httpOnly refresh cookie, `/users/me` + preferences, rate limits; 130 tests |
-| 2026-12-18 | Guest-first access model: `OptionalUserDep`, access policy test, preferred server for signed-in users; Phases 4–6 replanned around guests; 137 tests |
-| 2026-12-18 | Phase 4 backend: watch history CRUD, guest history import with newest-wins merge, 50-title cap; 154 tests |
-| 2026-12-18 | Frontend integrated: TMDB + images via proxy (key removed from the bundle), streaming from the API, sign in/up/out with silent refresh, synced continue watching with guest import; Vite dev proxy; 25/25 browser e2e checks |
-| 2026-12-18 | Phase 5: My List + Favourites API (idempotent add, status, paging, 1000 cap) and frontend pages/buttons; 170 backend tests, 19/19 library + 25/25 regression browser checks |
-| 2026-12-18 | Phase 6: comments with one-level threads, cursor paging, likes, soft delete, spoilers, community feed; frontend comment and community sections on the API; 194 backend tests, 22/22 comments + 44/44 regression browser checks |
-| 2026-12-18 | Remaining Phase 2–6 items: change password + log out everywhere (session version), admin server CRUD, batch library status, comment reports + profanity mask + moderation queue; frontend Profile, Settings (guest prefs synced on sign-in), Admin page, ✓ on poster cards, mobile sign-in; 213 backend tests, 42/42 account + 66/66 regression browser checks |
-| 2026-12-26 | Firebase Authentication replaces the backend's own passwords, JWTs and refresh cookie; confirmed email required; sign-up asks for email and password only; `refresh_tokens` dropped; 187 backend tests |
+Newest first.
+
+### 2026-12-27
+
+- Admin page with tabs, notifications and messages, image-only profile pictures, production hardening; 193 unit tests
+- Faster first load, accessibility and SEO fixes; unused code and images removed; `main`, `prod` and `dev` brought in line; README and this file rewritten
+
+### 2026-12-26
+
+- Firebase Authentication replaces the backend's own passwords, JWTs and refresh cookie; confirmed email required; sign-up asks for email and password only; `refresh_tokens` dropped; 187 backend tests
+- New sign-in pages, first visits start there, guest entry, profile setup after confirmation, consistent design across pages, new logo, compact filters on Explore and Search
+
+### 2026-12-18
+
+- Backend structure scaffolded; README and feature checklist created
+- Settings module, connection check script; Atlas DB `zoromv` created; TMDB base URL switched to `api.tmdb.org`
+- Phase 0 complete: app factory, lifespan, error format, logging, CORS, health checks, tests; `backend/` now tracked by git
+- Phase 1 backend: TMDB API + image proxy endpoints with caching, retries, allowlist; 54 tests
+- Docs refresh: README status, structure, testing and troubleshooting sections
+- Phase 2 backend: streaming servers in MongoDB, `/streaming/servers` + `/streaming/sources`, sync script; image proxy retries network errors; 90 tests
+- Phase 3 backend: register/login/refresh/logout with rotating httpOnly refresh cookie, `/users/me` + preferences, rate limits; 130 tests
+- Guest-first access model: `OptionalUserDep`, access policy test, preferred server for signed-in users; Phases 4–6 replanned around guests; 137 tests
+- Phase 4 backend: watch history CRUD, guest history import with newest-wins merge, 50-title cap; 154 tests
+- Frontend integrated: TMDB + images via proxy (key removed from the bundle), streaming from the API, sign in/up/out with silent refresh, synced continue watching with guest import; Vite dev proxy; 25/25 browser e2e checks
+- Phase 5: My List + Favourites API (idempotent add, status, paging, 1000 cap) and frontend pages/buttons; 170 backend tests, 19/19 library + 25/25 regression browser checks
+- Phase 6: comments with one-level threads, cursor paging, likes, soft delete, spoilers, community feed; frontend comment and community sections on the API; 194 backend tests, 22/22 comments + 44/44 regression browser checks
+- Remaining Phase 2–6 items: change password + log out everywhere (session version), admin server CRUD, batch library status, comment reports + profanity mask + moderation queue; frontend Profile, Settings (guest prefs synced on sign-in), Admin page, ✓ on poster cards, mobile sign-in; 213 backend tests, 42/42 account + 66/66 regression browser checks
+
+---
+
+**Changing something?** Update this file in the same commit as the code.
